@@ -1,0 +1,214 @@
+/* HanDeck 客户端自定义样式
+   补充 Tailwind CDN 覆盖不到的部分；色板与阴影在 index.html 的 tailwind.config 里。 */
+
+/* 全局防误触与家庭极简质感 */
+* {
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    box-sizing: border-box;
+}
+
+input, textarea {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+html, body {
+    background-color: #EBEEF2;
+    color: #191B1F;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'MiSans', 'Microsoft YaHei', sans-serif;
+}
+
+/* 桌面端居中现代圆角手机壳，移动端 100% 全屏 */
+#app-shell {
+    width: 100%;
+    height: 100%;
+    background-color: #F5F6F8;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+@media (min-width: 520px) {
+    body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(145deg, #E3E7ED 0%, #D5DBE3 100%);
+        padding: 18px;
+    }
+    #app-shell {
+        max-width: 420px;
+        height: min(868px, 94vh);
+        border-radius: 40px;
+        border: 6px solid #FFFFFF;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.05);
+    }
+}
+
+/* 隐藏滚动条 */
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+/* 触摸板面板质感（浅灰渐变 + 玻璃高光） */
+.glass-trackpad-surface {
+    background: linear-gradient(165deg, #FAFBFD 0%, #F1F3F7 100%);
+    touch-action: none;
+    overscroll-behavior: none;
+    position: relative;
+    overflow: hidden;
+}
+
+/* 指尖柔和径向追踪光晕 */
+.finger-glow {
+    position: absolute;
+    width: 130px;
+    height: 130px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(13, 132, 255, 0.16) 0%, rgba(13, 132, 255, 0.05) 45%, transparent 72%);
+    transform: translate(-50%, -50%) scale(0.6);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: left, top, opacity, transform;
+}
+.finger-glow.active {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
+.finger-glow.secondary {
+    background: radial-gradient(circle, rgba(255, 105, 0, 0.16) 0%, rgba(255, 105, 0, 0.05) 45%, transparent 72%);
+}
+
+/* 触控点击温润水波纹 */
+@keyframes softTapRipple {
+    0% {
+        transform: translate(-50%, -50%) scale(0.25);
+        opacity: 0.75;
+    }
+    100% {
+        transform: translate(-50%, -50%) scale(2.1);
+        opacity: 0;
+    }
+}
+.soft-ripple {
+    position: absolute;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: rgba(13, 132, 255, 0.14);
+    border: 1.5px solid rgba(13, 132, 255, 0.35);
+    pointer-events: none;
+    animation: softTapRipple 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.soft-ripple.right-tap {
+    background: rgba(255, 105, 0, 0.14);
+    border-color: rgba(255, 105, 0, 0.35);
+}
+
+/* 方向盘模式下这块面板要让气泡区原生滚动：触控板手势此时本来就关着，
+   所以把 panel 的 touch-action 放宽给浏览器。 */
+.glass-trackpad-surface.pad-scrolling {
+    touch-action: pan-y;
+}
+
+/* 气泡快捷键区：独立滚动，不出现滚动条 */
+#dpad-shortcuts {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+}
+
+/* 卡片放大到接近全屏（手机整屏，桌面端贴着手机壳） */
+#pad-card.is-expanded {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    right: 10px;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    left: 10px;
+    z-index: 45;
+    min-height: 0;
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24);
+}
+
+@media (min-width: 520px) {
+    #pad-card.is-expanded {
+        top: 26px;
+        bottom: 26px;
+        right: auto;
+        left: 50%;
+        width: 408px;
+        transform: translateX(-50%);
+    }
+}
+
+/* 小米澎湃 OS / iOS 控制中心粗壮型滑动胶囊 */
+.pill-slider-track {
+    position: relative;
+    overflow: hidden;
+    touch-action: none;
+    cursor: pointer;
+}
+.pill-slider-fill {
+    transition: width 0.1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pill-slider-track.dragging .pill-slider-fill {
+    transition: none;
+}
+
+/* Bento 卡片内嵌现代滑块 */
+input[type="range"].mi-range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    background: #EEF0F4;
+    border-radius: 999px;
+    outline: none;
+}
+input[type="range"].mi-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    border: 2.5px solid #0D84FF;
+    box-shadow: 0 2px 8px rgba(13, 132, 255, 0.28);
+    cursor: pointer;
+    transition: transform 0.12s ease;
+}
+input[type="range"].mi-range::-webkit-slider-thumb:active {
+    transform: scale(1.12);
+}
+
+/* 呼吸绿点 */
+@keyframes miPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.22); opacity: 0.65; }
+}
+.mi-dot-pulse {
+    animation: miPulse 2.4s infinite ease-in-out;
+}
+
+/* 顶部气泡动画 */
+@keyframes toastPopIn {
+    0% { transform: translateY(-16px) scale(0.94); opacity: 0; }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.toast-pop {
+    animation: toastPopIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

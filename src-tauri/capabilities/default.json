@@ -1,0 +1,12 @@
+{
+  "identifier": "default",
+  "description": "HanDeck 客户端默认能力：本地存储 + 震动",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "store:default",
+    "haptics:allow-vibrate",
+    "haptics:allow-impact-feedback",
+    "haptics:allow-selection-feedback"
+  ]
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- 局域网明文 ws://：ATS 只约束 URLSession，但 WKWebView 内的 WebSocket
+         在不同 iOS 版本表现不一致，这里用最宽的一档确保连得上。 -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+        <key>NSAllowsArbitraryLoadsInWebContent</key>
+        <true/>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
+
+    <!-- iOS 14+ 本地网络权限与 Bonjour 服务声明，否则 mDNS 扫描收不到任何响应 -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>HanDeck 需要访问局域网，才能发现并连接你的电脑。</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_handeckd._tcp</string>
+    </array>
+</dict>
+</plist>

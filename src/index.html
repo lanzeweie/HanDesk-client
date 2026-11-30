@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#F5F6F8">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="HanDeck">
+    <title>HanDeck · 桌面智能遥控器</title>
+
+    <!-- Tailwind CSS（CDN，无构建） -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Lucide Icons（CDN） -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'PingFang SC', 'MiSans', 'Microsoft YaHei', 'sans-serif'],
+                    },
+                    colors: {
+                        miBg: '#F5F6F8',
+                        miCard: '#FFFFFF',
+                        miBorder: '#EAECEF',
+                        miBlue: '#0D84FF',
+                        miOrange: '#FF6900',
+                        miGreen: '#00B578',
+                        miTextMain: '#191B1F',
+                        miTextSub: '#868C98',
+                    },
+                    boxShadow: {
+                        'mi-card': '0 4px 20px rgba(0, 0, 0, 0.032)',
+                        'mi-float': '0 8px 28px rgba(15, 23, 42, 0.08)',
+                        'trackpad-glass': 'inset 0 1px 1px rgba(255, 255, 255, 0.95), inset 0 -2px 8px rgba(15, 23, 42, 0.03)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<div id="app-shell">
+    <!-- 顶部安全区占位 -->
+    <div class="h-[env(safe-area-inset-top,8px)] bg-miBg shrink-0"></div>
+
+    <!-- 顶部悬浮胶囊通知气泡 (Toast) -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col items-center gap-2 w-[90%] max-w-[380px]"></div>
+
+    <!-- ==================== 1. 顶部多设备胶囊切换栏 ==================== -->
+    <header class="px-4 pt-2 pb-2.5 bg-miBg shrink-0 z-20">
+        <div class="flex items-center justify-between mb-3">
+            <div class="min-w-0">
+                <h1 id="header-title" class="text-[15px] font-bold tracking-tight text-miTextMain leading-none truncate">HanDeck</h1>
+                <p class="text-[11px] text-miTextSub mt-1" id="header-subtitle">v—</p>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+                <button id="btn-open-debug" title="查看加密通信报文" class="w-8 h-8 rounded-full bg-white hover:bg-slate-50 border border-miBorder shadow-sm text-miTextSub hover:text-miTextMain active:scale-95 transition flex items-center justify-center relative">
+                    <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i>
+                    <span id="ws-packet-badge" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-miGreen transition-transform"></span>
+                </button>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5" id="host-switcher-bar">
+            <!-- JS 渲染设备胶囊与 [+ 添加设备] -->
+        </div>
+    </header>
+
+    <!-- ==================== 2. 主工作区 ==================== -->
+    <main class="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-24 flex flex-col gap-3 relative" id="main-viewport">
+
+        <!-- 离线提示卡片 -->
+        <div id="offline-banner" class="hidden rounded-[22px] bg-white border border-amber-200/80 shadow-mi-card p-3.5 flex items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-amber-50 text-miOrange flex items-center justify-center shrink-0">
+                    <i data-lucide="wifi-off" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="text-[13px] font-semibold text-miTextMain">当前设备未连接</div>
+                    <div class="text-[11px] text-miTextSub mt-0.5" id="offline-host-ip">点右侧重新连接</div>
+                </div>
+            </div>
+            <button id="btn-reconnect" class="px-3.5 py-2 rounded-full bg-miBlue hover:bg-blue-600 text-white font-medium text-xs active:scale-95 transition shrink-0 shadow-sm">
+                立即连接
+            </button>
+        </div>
+
+        <!-- ========== 视图 A: 内置命令（固定，不可配置） ========== -->
+        <section id="view-trackpad" class="flex-1 flex flex-col gap-3 min-h-0">
+
+            <!-- A1. 硬件直控双滑块 -->
+            <div class="grid grid-cols-2 gap-3 shrink-0">
+                <div class="bg-white rounded-[22px] border border-miBorder/80 shadow-mi-card p-3 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between px-0.5">
+                        <button id="btn-toggle-mute" class="flex items-center gap-1.5 text-xs font-semibold text-miTextMain active:scale-95 transition">
+                            <i data-lucide="volume-2" id="icon-volume" class="w-4 h-4 text-miBlue"></i>
+                            <span>音量</span>
+                        </button>
+                        <span id="val-volume" class="text-xs font-semibold text-miTextSub tabular-nums">--%</span>
+                    </div>
+                    <div id="slider-volume" class="pill-slider-track h-11 w-full rounded-2xl bg-[#F0F2F6] flex items-center" data-type="volume">
+                        <div id="fill-volume" class="pill-slider-fill h-full bg-miBlue rounded-2xl" style="width: 0%;"></div>
+                        <div class="absolute inset-0 flex items-center justify-between px-3 pointer-events-none">
+                            <i data-lucide="volume-1" class="w-3.5 h-3.5 text-white/90 mix-blend-difference"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="card-brightness" class="bg-white rounded-[22px] border border-miBorder/80 shadow-mi-card p-3 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between px-0.5">
+                        <div class="flex items-center gap-1.5 text-xs font-semibold text-miTextMain">
+                            <i data-lucide="sun" id="icon-brightness" class="w-4 h-4 text-miOrange transition-transform duration-200"></i>
+                            <span>亮度</span>
+                        </div>
+                        <span id="val-brightness" class="text-xs font-semibold text-miTextSub tabular-nums">--%</span>
+                    </div>
+                    <div id="slider-brightness" class="pill-slider-track h-11 w-full rounded-2xl bg-[#F0F2F6] flex items-center" data-type="brightness">
+                        <div id="fill-brightness" class="pill-slider-fill h-full bg-miOrange rounded-2xl" style="width: 0%;"></div>
+                        <div class="absolute inset-0 flex items-center justify-between px-3 pointer-events-none">
+                            <i data-lucide="sun-medium" class="w-3.5 h-3.5 text-white/90 mix-blend-difference"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- A2. 触摸板鼠标 + 方向盘快捷键（同一张卡片，可放大到接近全屏） -->
+            <div id="pad-expand-scrim" class="hidden fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[2px]"></div>
+
+            <div id="pad-card" class="flex-1 flex flex-col bg-white rounded-[26px] border border-miBorder/90 shadow-mi-card overflow-hidden min-h-[344px]">
+
+                <div id="trackpad-surface" class="glass-trackpad-surface shadow-trackpad-glass flex-1 flex flex-col gap-2 p-3.5 select-none min-h-0">
+
+                    <div id="finger-glow-1" class="finger-glow"></div>
+                    <div id="finger-glow-2" class="finger-glow secondary"></div>
+
+                    <!-- 微型虚拟光标跟随印记 -->
+                    <div id="virtual-cursor-follower" class="pointer-events-none absolute opacity-0 transition-opacity duration-200 z-10 flex items-center gap-1" style="left: 50%; top: 50%;">
+                        <div class="w-5 h-5 rounded-full bg-miBlue/15 border border-miBlue/50 backdrop-blur-sm flex items-center justify-center shadow-sm">
+                            <div class="w-1.5 h-1.5 rounded-full bg-miBlue"></div>
+                        </div>
+                        <span id="cursor-delta-badge" class="text-[10px] font-medium text-miBlue bg-white/90 px-1.5 py-0.5 rounded-full shadow-sm border border-blue-100 tabular-nums">0, 0</span>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 z-20 shrink-0">
+                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/70 shadow-sm pointer-events-none min-w-0">
+                            <span id="pad-status-dot" class="w-1.5 h-1.5 rounded-full bg-miBlue shrink-0"></span>
+                            <span id="pad-mode-label" class="text-[11px] font-medium text-miTextSub truncate">触摸板</span>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button id="btn-switch-dpad" class="h-8 px-2.5 rounded-full bg-white/90 hover:bg-white border border-slate-200/80 shadow-sm text-[11px] font-medium text-miTextMain active:scale-95 transition flex items-center gap-1.5">
+                                <i data-lucide="gamepad" id="icon-pad-mode" class="w-3.5 h-3.5 text-miBlue"></i>
+                                <span id="text-pad-mode">快捷键</span>
+                            </button>
+                            <button id="btn-expand-pad" title="放大操作区" class="w-8 h-8 rounded-full bg-white/90 hover:bg-white border border-slate-200/80 shadow-sm text-miTextSub active:scale-95 transition flex items-center justify-center">
+                                <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 模式 1：触摸板鼠标 -->
+                    <div id="trackpad-center-guide" class="flex-1 min-h-0 mx-auto flex flex-col items-center justify-center pointer-events-none transition-opacity duration-200">
+                        <div class="w-12 h-12 rounded-full border border-slate-300/60 bg-white/40 flex items-center justify-center">
+                            <i data-lucide="mouse-pointer-2" class="w-4 h-4 text-slate-400/80"></i>
+                        </div>
+                        <span id="trackpad-hint-text" class="mt-2.5 px-2 text-center text-[11px] text-slate-400 font-normal tracking-wide leading-relaxed">
+                            单指移动 · 轻点左键 · 双指滚动 · 双指轻点右键
+                        </span>
+                        <span class="mt-1 text-[10px] text-slate-300">长按拖拽框选 · 双击后滑动锁定拖拽</span>
+                    </div>
+
+                    <!-- 模式 2：方向盘（固定不滚动）+ 气泡快捷键（独立滚动） -->
+                    <div id="dpad-controller-view" class="hidden flex-1 min-h-0 flex-col z-20">
+                        <div class="shrink-0 flex flex-col items-center pt-0.5">
+                            <div class="relative touch-none w-[128px] h-[128px] rounded-full bg-white shadow-[0_8px_24px_rgba(15,23,42,0.06)] border border-slate-200/80 flex items-center justify-center">
+                                <button data-dpad-key="UP" class="absolute top-0.5 left-1/2 -translate-x-1/2 w-9 h-9 rounded-xl hover:bg-slate-100 active:bg-blue-50 active:text-miBlue flex items-center justify-center text-slate-600 transition active:scale-90">
+                                    <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                                </button>
+                                <button data-dpad-key="DOWN" class="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-9 h-9 rounded-xl hover:bg-slate-100 active:bg-blue-50 active:text-miBlue flex items-center justify-center text-slate-600 transition active:scale-90">
+                                    <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                                </button>
+                                <button data-dpad-key="LEFT" class="absolute left-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-xl hover:bg-slate-100 active:bg-blue-50 active:text-miBlue flex items-center justify-center text-slate-600 transition active:scale-90">
+                                    <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                                </button>
+                                <button data-dpad-key="RIGHT" class="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-xl hover:bg-slate-100 active:bg-blue-50 active:text-miBlue flex items-center justify-center text-slate-600 transition active:scale-90">
+                                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                                </button>
+                                <button data-dpad-key="ENTER" class="w-12 h-12 rounded-full bg-miBlue hover:bg-blue-600 text-white font-semibold text-[13px] shadow-md shadow-blue-500/25 active:scale-90 transition flex items-center justify-center">
+                                    OK
+                                </button>
+                            </div>
+                            <div class="mt-1 flex items-center gap-1 text-[9px] leading-none text-slate-400">
+                                <i data-lucide="chevrons-down" class="w-3 h-3"></i>
+                                <span>下滑查看更多快捷键</span>
+                            </div>
+                        </div>
+
+                        <div id="dpad-shortcuts" class="flex-1 min-h-0 overflow-y-auto no-scrollbar mt-1.5 -mx-0.5 px-0.5"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- A3. 媒体与剪贴板 -->
+            <div class="bg-white rounded-[24px] border border-miBorder/80 shadow-mi-card p-3.5 flex flex-col gap-3 shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div class="w-9 h-9 rounded-2xl bg-blue-50 text-miBlue flex items-center justify-center shrink-0 overflow-hidden">
+                            <i data-lucide="music" id="media-disc-icon" class="w-4 h-4"></i>
+                            <img id="media-art" class="hidden w-full h-full object-cover" alt="">
+                        </div>
+                        <div class="truncate">
+                            <div class="text-[13px] font-semibold text-miTextMain truncate" id="media-title">等待媒体会话</div>
+                            <div class="text-[11px] text-miTextSub mt-0.5" id="media-status">未检测到正在播放的内容</div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button id="btn-media-prev" class="w-9 h-9 rounded-full bg-[#F5F6F8] hover:bg-slate-200/70 flex items-center justify-center text-miTextMain active:scale-90 transition">
+                            <i data-lucide="skip-back" class="w-4 h-4"></i>
+                        </button>
+                        <button id="btn-media-play" class="w-10 h-10 rounded-full bg-miBlue hover:bg-blue-600 text-white flex items-center justify-center active:scale-90 transition shadow-sm shadow-blue-500/25">
+                            <i data-lucide="pause" id="icon-play-pause" class="w-4 h-4 fill-current"></i>
+                        </button>
+                        <button id="btn-media-next" class="w-9 h-9 rounded-full bg-[#F5F6F8] hover:bg-slate-200/70 flex items-center justify-center text-miTextMain active:scale-90 transition">
+                            <i data-lucide="skip-forward" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 bg-[#F5F6F8] rounded-full p-1 pl-3.5 border border-transparent focus-within:border-miBlue/40 focus-within:bg-white transition">
+                    <input type="text" id="clipboard-input" placeholder="发送文字或链接到电脑剪贴板..."
+                        class="flex-1 bg-transparent text-xs text-miTextMain placeholder-miTextSub focus:outline-none">
+                    <button id="btn-paste-phone" title="读取手机剪贴板" class="w-7 h-7 rounded-full hover:bg-slate-200/60 flex items-center justify-center text-miTextSub transition shrink-0">
+                        <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button id="btn-send-clipboard" class="w-8 h-8 rounded-full bg-miBlue hover:bg-blue-600 text-white flex items-center justify-center active:scale-90 transition shrink-0 shadow-sm">
+                        <i data-lucide="arrow-up" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ========== 视图 B: Bento 指令矩阵 ========== -->
+        <section id="view-matrix" class="hidden flex-col gap-3">
+            <div id="bento-grid-container" class="grid grid-cols-2 gap-3">
+                <!-- JS 渲染 button / toggle / slider 卡片 -->
+            </div>
+            <div id="bento-empty" class="hidden rounded-[22px] bg-white border border-miBorder/80 shadow-mi-card p-6 text-center">
+                <i data-lucide="layout-grid" class="w-6 h-6 text-slate-300 mx-auto mb-2"></i>
+                <p class="text-xs text-miTextSub">这台电脑还没有配置自定指令</p>
+                <p class="text-[11px] text-miTextSub mt-1">在电脑托盘打开编辑器 → 自定指令 → 保存</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== 3. 底部胶囊 Tab ==================== -->
+    <div class="absolute bottom-0 left-0 right-0 px-5 pb-[calc(env(safe-area-inset-bottom,12px)+12px)] pt-3 bg-gradient-to-t from-miBg via-miBg/95 to-transparent pointer-events-none z-20">
+        <nav class="pointer-events-auto max-w-[320px] mx-auto bg-white/95 backdrop-blur-md p-1.5 rounded-full border border-miBorder shadow-mi-float grid grid-cols-2 gap-1">
+            <button id="tab-btn-trackpad" class="h-10 rounded-full bg-miBlue text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-sm shadow-blue-500/20">
+                <i data-lucide="mouse-pointer-2" class="w-3.5 h-3.5"></i>
+                <span>内置命令</span>
+            </button>
+            <button id="tab-btn-matrix" class="h-10 rounded-full text-miTextSub hover:text-miTextMain font-medium text-xs flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                <span>自定指令</span>
+                <span id="matrix-count-badge" class="px-1.5 py-0.5 rounded-full bg-[#F0F2F6] text-miTextSub text-[10px] font-semibold">0</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- ==================== 4. 添加电脑弹窗 ==================== -->
+    <div id="pairing-modal" class="hidden fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-[375px] bg-white rounded-[28px] p-5 shadow-2xl border border-miBorder flex flex-col gap-4 max-h-[92vh] overflow-y-auto no-scrollbar">
+            <div class="flex items-start justify-between">
+                <h3 class="text-base font-bold text-miTextMain">添加电脑</h3>
+                <button id="btn-close-pairing" class="w-8 h-8 rounded-full bg-[#F5F6F8] hover:bg-slate-200/70 flex items-center justify-center text-miTextSub transition">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-miTextSub leading-relaxed">
+                电脑右下角托盘点「配对新手机」，手机上用相机扫弹出的二维码，把扫到的整段文字粘到下面。
+            </p>
+
+            <input id="pair-link-input" type="text" autocomplete="off" spellcheck="false"
+                placeholder="粘贴扫码结果"
+                class="w-full h-11 px-3 rounded-2xl bg-[#F5F6F8] border border-transparent focus:border-miBlue focus:bg-white text-[11px] font-mono text-miTextMain placeholder-miTextSub focus:outline-none transition">
+
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btn-paste-pair-link" class="h-11 rounded-full bg-[#F5F6F8] hover:bg-slate-200/60 text-xs font-semibold text-miTextMain active:scale-95 transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+                    <span>读剪贴板</span>
+                </button>
+                <button id="btn-parse-pair-link" class="h-11 rounded-full bg-miBlue hover:bg-blue-600 text-white text-xs font-semibold active:scale-95 transition shadow-sm shadow-blue-500/25 flex items-center justify-center gap-1.5">
+                    <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                    <span>连接</span>
+                </button>
+            </div>
+
+            <button id="btn-toggle-pin" class="self-start text-[11px] font-medium text-miTextSub hover:text-miTextMain transition">
+                没有摄像头？改用 6 位口令
+            </button>
+
+            <div id="pin-form" class="hidden flex-col gap-3">
+                <div class="grid grid-cols-5 gap-2.5">
+                    <div class="col-span-3">
+                        <label class="block text-[11px] font-medium text-miTextSub mb-1">电脑 IP</label>
+                        <input id="pair-host-ip" type="text" inputmode="decimal" autocomplete="off"
+                            placeholder="192.168.1.105"
+                            class="w-full h-11 px-3 rounded-2xl bg-[#F5F6F8] border border-transparent focus:border-miBlue focus:bg-white text-xs font-medium text-miTextMain placeholder-miTextSub focus:outline-none transition">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block text-[11px] font-medium text-miTextSub mb-1">6 位口令</label>
+                        <input id="pair-pin-input" type="tel" maxlength="6" inputmode="numeric" autocomplete="off"
+                            placeholder="123456"
+                            class="w-full h-11 px-2 text-center rounded-2xl bg-[#F5F6F8] border border-transparent focus:border-miBlue focus:bg-white text-sm font-bold tracking-[0.2em] text-miBlue placeholder-slate-300 focus:outline-none transition">
+                    </div>
+                </div>
+                <button id="btn-start-pair" class="h-11 rounded-full bg-miBlue hover:bg-blue-600 text-white text-xs font-semibold active:scale-95 transition shadow-sm shadow-blue-500/25 flex items-center justify-center gap-1.5">
+                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                    <span>用口令连接</span>
+                </button>
+            </div>
+
+            <p id="pair-status" class="text-[11px] text-miTextSub leading-relaxed min-h-[16px]"></p>
+        </div>
+    </div>
+
+    <!-- ==================== 5. 二次确认抽屉 ==================== -->
+    <div id="confirm-sheet-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-sm flex items-end justify-center">
+        <div class="w-full max-w-[420px] bg-white rounded-t-[30px] p-5 pb-[calc(env(safe-area-inset-bottom,16px)+16px)] shadow-2xl flex flex-col gap-4">
+            <div class="w-10 h-1 rounded-full bg-slate-200 mx-auto"></div>
+            <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-2xl bg-red-50 text-red-500 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-circle" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h4 class="text-[15px] font-bold text-miTextMain" id="confirm-sheet-title">确认执行此操作？</h4>
+                    <p class="text-xs text-miTextSub mt-0.5 leading-relaxed" id="confirm-sheet-desc">此操作将直接作用于目标电脑，请确认当前没有未保存的工作。</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mt-1">
+                <button id="btn-confirm-cancel" class="h-11 rounded-full bg-[#F5F6F8] hover:bg-slate-200/70 text-xs font-semibold text-miTextMain active:scale-95 transition">
+                    取消
+                </button>
+                <button id="confirm-sheet-exec-btn" class="h-11 rounded-full bg-red-500 hover:bg-red-600 text-white text-xs font-semibold active:scale-95 transition shadow-sm shadow-red-500/25">
+                    确认执行
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 6. 报文审查抽屉 ==================== -->
+    <div id="debug-drawer" class="hidden fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-sm flex flex-col justify-end">
+        <div class="w-full max-w-[420px] mx-auto h-[65%] bg-white rounded-t-[30px] flex flex-col overflow-hidden shadow-2xl border-t border-miBorder">
+            <div class="px-5 py-3.5 border-b border-miBorder flex items-center justify-between bg-white">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-miGreen mi-dot-pulse"></span>
+                    <span class="text-xs font-bold text-miTextMain">实时加密通信报文</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#F5F6F8] text-miTextSub font-medium">HMAC-SHA256</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btn-clear-logs" class="px-2.5 py-1 rounded-full bg-[#F5F6F8] text-[11px] font-medium text-miTextSub hover:text-miTextMain">清空</button>
+                    <button id="btn-close-debug" class="w-7 h-7 rounded-full bg-[#F5F6F8] flex items-center justify-center text-miTextSub hover:text-miTextMain">
+                        <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="ws-log-list" class="flex-1 overflow-y-auto p-4 bg-[#F8F9FB] text-[11px] space-y-2.5 no-scrollbar">
+                <!-- 动态插入签名 JSON 帧 -->
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- ==================== 模块加载顺序（无构建，普通 script） ==================== -->
+<script src="js/state.js"></script>
+<script src="js/store.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/protocol.js"></script>
+<script src="js/ws-pool.js"></script>
+<script src="js/ui-toast.js"></script>
+<script src="js/ui-hosts.js"></script>
+<script src="js/ui-sliders.js"></script>
+<script src="js/ui-trackpad.js"></script>
+<script src="js/ui-dpad.js"></script>
+<script src="js/ui-media.js"></script>
+<script src="js/ui-bento.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

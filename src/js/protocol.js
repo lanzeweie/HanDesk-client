@@ -1,0 +1,197 @@
+/* 发包 / 收包：统一加 nonce + ts + sig，收帧分发到订阅者与等待者。 */
+(function (global) {
+    'use strict';
+
+    const HD = (global.HanDeck = global.HanDeck || {});
+
+    const DEFAULT_TIMEOUT_MS = 6000;
+    const LOG_LIMIT = 35;
+    // 高频帧按协议豁免签名（服务端也跳过校验），省掉手机端密集 HMAC。
+    const SIGNATURE_EXEMPT = new Set(['HID_MOUSE_MOVE', 'HID_MOUSE_SCROLL']);
+
+    const waiters = [];
+    const subscribers = new Map();
+    // 每个主机最后接受的硬件帧时间戳：滑动时会有多条 HW_SET 在途，
+    // 迟到的旧回执不能把已经稳定下来的值再写回去（实测本地 88 / 实际 77）。
+    const hardwareTs = new Map();
+
+    function acceptHardwareFrame(hostId, frame) {
+        const ts = typeof frame.ts === 'number' ? frame.ts : 0;
+        if (!ts) return true;
+        const last = hardwareTs.get(hostId) || 0;
+        if (ts < last) return false;
+        hardwareTs.set(hostId, ts);
+        return true;
+    }
+
+    function logFrame(direction, data) {
+        if (HD.ui && HD.ui.debug) HD.ui.debug.append(direction, data);
+    }
+
+    function redact(frame) {
+        const copy = JSON.parse(JSON.stringify(frame));
+        if (copy.sig) copy.sig = `${copy.sig.slice(0, 8)}…`;
+        return copy;
+    }
+
+    function subscribe(event, handler) {
+        if (!subscribers.has(event)) subscribers.set(event, new Set());
+        subscribers.get(event).add(handler);
+        return () => subscribers.get(event).delete(handler);
+    }
+
+    function waitFor(predicate, timeout = DEFAULT_TIMEOUT_MS) {
+        return new Promise((resolve, reject) => {
+            const entry = { predicate, resolve, reject };
+            entry.timer = setTimeout(() => {
+                const index = waiters.indexOf(entry);
+                if (index !== -1) waiters.splice(index, 1);
+                reject(new Error('等待回执超时'));
+            }, timeout);
+            waiters.push(entry);
+        });
+    }
+
+    function settle(frame) {
+        const index = waiters.findIndex((w) => {
+            try {
+                return w.predicate(frame);
+            } catch (err) {
+                return false;
+            }
+        });
+        if (index === -1) return false;
+        const waiter = waiters.splice(index, 1)[0];
+        clearTimeout(waiter.timer);
+        waiter.resolve(frame);
+        return true;
+    }
+
+    function dispatch(hostId, frame) {
+        const event = frame.event;
+        if (!event) return;
+
+        logFrame('RX', redact(frame));
+
+        if (event === 'SERVER_PUSH') {
+            const inner = frame.payload || {};
+            if (inner.type === 'HW_STATE_SYNC' && inner.data) {
+                if (acceptHardwareFrame(hostId, frame)) {
+                    HD.state.patchHostState(hostId, inner.data);
+                    if (HD.ui && HD.ui.sliders) HD.ui.sliders.syncFromState();
+                }
+            }
+            return;
+        }
+
+        if (event === 'HW_STATE_SYNC') {
+            if (acceptHardwareFrame(hostId, frame)) {
+                HD.state.patchHostState(hostId, frame.payload || {});
+                if (HD.ui && HD.ui.sliders) HD.ui.sliders.syncFromState();
+            }
+        } else if (event === 'MEDIA_UPDATED') {
+            const payload = frame.payload || {};
+            HD.state.patchHostState(hostId, {
+                playing: !!payload.playing,
+                trackTitle: payload.track || '未在播放',
+                trackArtist: payload.artist || '',
+                trackApp: payload.app || '',
+                trackArt: payload.thumbnail || '',
+            });
+            if (HD.ui && HD.ui.media) HD.ui.media.syncFromState();
+        } else if (event === 'ORDERLIST_PUSH') {
+            const items = (frame.payload || {}).items || [];
+            HD.state.setOrderList(items);
+            if (HD.ui && HD.ui.bento) HD.ui.bento.render();
+        } else if (event === 'ACTION_FAIL') {
+            const payload = frame.payload || {};
+            if (HD.ui && HD.ui.toast) {
+                const code = frame.code;
+                const text =
+                    code === 2001
+                        ? '拒绝执行：这台电脑没有配置该动作'
+                        : code === 2002
+                        ? '该动作需要二次确认'
+                        : `执行失败：${payload.message || payload.reason || '未知原因'}`;
+                HD.ui.toast.show(text, 'warn');
+            }
+        }
+
+        // 等待者优先于订阅者：请求方拿到回执后不必再把同一条消息暴露给 UI
+        settle(frame);
+        const handlers = subscribers.get(event);
+        if (handlers) {
+            for (const handler of Array.from(handlers)) {
+                try {
+                    handler(frame, hostId);
+                } catch (err) {
+                    console.error('[protocol] 订阅者异常', event, err);
+                }
+            }
+        }
+    }
+
+    /** 发送一帧；expect 传入 predicate 时返回等待回执的 Promise。 */
+    async function sendTo(host, frameType, payload, options) {
+        const opts = options || {};
+        const ws = HD.pool.getSocket(host.id);
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+            throw new Error('设备未连接');
+        }
+        const sessionKey = host.sessionKey;
+        if (!sessionKey) {
+            throw new Error('缺少会话密钥，请重新配对');
+        }
+
+        const frame = {
+            type: frameType,
+            payload: payload || {},
+            nonce: HD.auth.randomNonce(8),
+            ts: Date.now(),
+        };
+        if (!SIGNATURE_EXEMPT.has(frameType)) {
+            frame.sig = await HD.auth.computeSignature(
+                sessionKey,
+                frameType,
+                frame.payload,
+                frame.ts,
+                frame.nonce
+            );
+        }
+
+        let pending = null;
+        if (opts.expect) {
+            pending = waitFor(opts.expect, opts.timeout || DEFAULT_TIMEOUT_MS);
+        }
+        ws.send(JSON.stringify(frame));
+        if (!opts.silent) logFrame('TX', redact(frame));
+        return pending;
+    }
+
+    async function sendActive(frameType, payload, options) {
+        const host = HD.state.getActiveHost();
+        if (!host) throw new Error('还没有选择设备');
+        return sendTo(host, frameType, payload, options);
+    }
+
+    /** 未鉴权阶段（AUTH_RESPONSE）用：不查 socket 池的 readyState 语义差异。 */
+    function sendRaw(ws, frame) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(frame));
+            logFrame('TX', redact(frame));
+        }
+    }
+
+    HD.protocol = {
+        LOG_LIMIT,
+        SIGNATURE_EXEMPT,
+        dispatch,
+        subscribe,
+        waitFor,
+        sendTo,
+        sendActive,
+        sendRaw,
+        logFrame,
+        redact,
+    };
+})(window);

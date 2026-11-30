@@ -1,0 +1,17 @@
+# Rust / Tauri 构建产物
+src-tauri/target/
+src-tauri/gen/
+
+# 前端产物（当前前端是零构建静态页，留着备用）
+node_modules/
+dist/
+
+# 编辑器 / 工具
+.history/
+.idea/
+.vscode/
+*.log
+
+# 系统
+Thumbs.db
+desktop.ini

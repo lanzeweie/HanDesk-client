@@ -1,0 +1,449 @@
+/* 应用入口：装配各模块、绑定静态控件、恢复已配对主机并拉起连接。 */
+(function (global) {
+    'use strict';
+
+    const HD = (global.HanDeck = global.HanDeck || {});
+    HD.ui = HD.ui || {};
+
+    const TAB_ACTIVE =
+        'h-10 rounded-full bg-miBlue text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-sm shadow-blue-500/20';
+    const TAB_IDLE =
+        'h-10 rounded-full text-miTextSub hover:text-miTextMain font-medium text-xs flex items-center justify-center gap-1.5 transition';
+
+    // ------------------------------------------------------------------ #
+    // 触觉反馈
+    // ------------------------------------------------------------------ #
+
+    function haptic(durationMs) {
+        const ms = durationMs || 12;
+        const tauri = global.__TAURI__;
+        if (tauri && tauri.haptics && typeof tauri.haptics.vibrate === 'function') {
+            try {
+                const result = tauri.haptics.vibrate(ms);
+                if (result && typeof result.catch === 'function') result.catch(() => {});
+            } catch (err) {
+                /* 无马达设备：静默 */
+            }
+            return;
+        }
+        if (navigator.vibrate) {
+            try {
+                navigator.vibrate(ms);
+            } catch (err) {
+                /* 忽略 */
+            }
+        }
+    }
+
+    HD.haptic = haptic;
+
+    // ------------------------------------------------------------------ #
+    // 调试抽屉
+    // ------------------------------------------------------------------ #
+
+    const debug = (function () {
+        function append(direction, payload) {
+            const list = document.getElementById('ws-log-list');
+            if (!list) return;
+            const isTx = direction === 'TX';
+            const row = document.createElement('div');
+            row.className = `p-3 rounded-2xl border bg-white ${isTx ? 'border-blue-100' : 'border-emerald-100'}`;
+            const time = new Date().toTimeString().split(' ')[0];
+            row.innerHTML = `
+                <div class="flex items-center justify-between mb-1">
+                    <span class="font-semibold ${isTx ? 'text-miBlue' : 'text-miGreen'}">${
+                        isTx ? '发送指令 (TX)' : '收到回执 (RX)'
+                    }</span>
+                    <span class="text-miTextSub">${time}</span>
+                </div>
+                <pre class="text-miTextMain whitespace-pre-wrap break-all leading-relaxed font-mono text-[10px]"></pre>
+            `;
+            row.querySelector('pre').textContent = JSON.stringify(payload, null, 2);
+            list.prepend(row);
+            while (list.children.length > HD.protocol.LOG_LIMIT) {
+                list.removeChild(list.lastChild);
+            }
+            const badge = document.getElementById('ws-packet-badge');
+            if (badge) {
+                badge.classList.add('scale-150');
+                setTimeout(() => badge.classList.remove('scale-150'), 150);
+            }
+        }
+
+        function toggle() {
+            const drawer = document.getElementById('debug-drawer');
+            if (!drawer) return;
+            haptic(10);
+            drawer.classList.toggle('hidden');
+        }
+
+        function clear() {
+            const list = document.getElementById('ws-log-list');
+            if (list) list.innerHTML = '';
+        }
+
+        return { append, toggle, clear };
+    })();
+
+    HD.ui.debug = debug;
+
+    // ------------------------------------------------------------------ #
+    // 添加电脑：扫码 → 粘贴 → 连接
+    // ------------------------------------------------------------------ #
+
+    const pairing = (function () {
+        const DEFAULT_PORT = 5202;
+
+        function setStatus(text, tone) {
+            const el = document.getElementById('pair-status');
+            if (!el) return;
+            el.textContent = text || '';
+            el.className = `text-[11px] leading-relaxed min-h-[16px] ${
+                tone === 'error' ? 'text-red-500' : tone === 'ok' ? 'text-miGreen' : 'text-miTextSub'
+            }`;
+        }
+
+        function togglePinForm() {
+            const form = document.getElementById('pin-form');
+            if (!form) return;
+            haptic(10);
+            form.classList.toggle('hidden');
+            form.classList.toggle('flex', !form.classList.contains('hidden'));
+            if (!form.classList.contains('hidden')) {
+                const ip = document.getElementById('pair-host-ip');
+                if (ip) setTimeout(() => ip.focus(), 60);
+            }
+        }
+
+        function open() {
+            const modal = document.getElementById('pairing-modal');
+            if (!modal) return;
+            haptic(10);
+            setStatus('');
+            const input = document.getElementById('pair-link-input');
+            if (input) {
+                input.value = '';
+                setTimeout(() => input.focus(), 80);
+            }
+            const form = document.getElementById('pin-form');
+            if (form) {
+                form.classList.add('hidden');
+                form.classList.remove('flex');
+            }
+            const pinInput = document.getElementById('pair-pin-input');
+            if (pinInput) pinInput.value = '';
+            modal.classList.remove('hidden');
+        }
+
+        function close() {
+            const modal = document.getElementById('pairing-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function persistHost(host) {
+            host.online = false;
+            host.latency = null;
+            host.needsRepair = false;
+            host.state = host.state || {};
+            await HD.store.saveSessionKey(host.id, host.sessionKey);
+            HD.state.addHost(host);
+            await HD.store.saveHosts(HD.state.get().hosts);
+
+            // 渲染失败绝不能阻断连接：先把 WebSocket 拉起来，UI 慢一点无所谓。
+            try {
+                HD.ui.hosts.render();
+                HD.ui.hosts.syncAll();
+            } catch (err) {
+                console.error('[pairing] 渲染失败', err);
+                debug.append('RX', { event: 'RENDER_FAILED', message: String((err && err.message) || err) });
+            }
+
+            try {
+                await HD.pool.connect(host, { force: true });
+            } catch (err) {
+                console.error('[pairing] 连接失败', err);
+                debug.append('RX', { event: 'CONNECT_FAILED', message: String((err && err.message) || err) });
+                HD.ui.toast.show(`已保存「${host.name}」，但连接失败，点顶栏「立即连接」重试`, 'warn');
+            }
+        }
+
+        function parseInput() {
+            const input = document.getElementById('pair-link-input');
+            return input ? input.value : '';
+        }
+
+        async function connectFromText(raw) {
+            const text = String(raw || '').trim();
+            if (!text) {
+                setStatus('先把扫码结果粘贴进来', 'error');
+                return;
+            }
+            if (!text.startsWith('handeckd://pair')) {
+                setStatus('这看起来不是 HanDeck 的配对内容', 'error');
+                return;
+            }
+
+            const button = document.getElementById('btn-parse-pair-link');
+            if (button) {
+                button.disabled = true;
+                button.classList.add('opacity-60');
+            }
+            haptic(12);
+            setStatus('正在连接…');
+            try {
+                const host = await HD.auth.pairWithLink(text);
+                setStatus(`已添加「${host.name}」`, 'ok');
+                await persistHost(host);
+                close();
+                haptic(22);
+                HD.ui.toast.show(`已添加「${host.name}」`, 'success');
+            } catch (err) {
+                setStatus((err && err.message) || '连接失败，请重试', 'error');
+                haptic(20);
+            } finally {
+                if (button) {
+                    button.disabled = false;
+                    button.classList.remove('opacity-60');
+                }
+            }
+        }
+
+        /** 读剪贴板只是便利入口；非安全上下文下浏览器不给，长按输入框手动粘贴即可。 */
+        async function readClipboard() {
+            try {
+                const text = await navigator.clipboard.readText();
+                const input = document.getElementById('pair-link-input');
+                if (input) input.value = String(text || '').trim();
+                if (!text) {
+                    setStatus('剪贴板是空的', 'error');
+                    return;
+                }
+                await connectFromText(text);
+            } catch (err) {
+                setStatus('浏览器不让读剪贴板，长按输入框手动粘贴', 'error');
+            }
+        }
+
+        /** 口令配对：只要 IP + 6 位数字，口令在手机上算成密钥，明文不过网。 */
+        async function startPinPairing() {
+            const ip = ((document.getElementById('pair-host-ip') || {}).value || '').trim();
+            const pin = ((document.getElementById('pair-pin-input') || {}).value || '').trim();
+
+            if (!ip) {
+                setStatus('先填电脑的 IP 地址', 'error');
+                return;
+            }
+            if (!/^\d{6}$/.test(pin)) {
+                setStatus('口令是 6 位数字', 'error');
+                haptic(20);
+                return;
+            }
+
+            const button = document.getElementById('btn-start-pair');
+            if (button) {
+                button.disabled = true;
+                button.classList.add('opacity-60');
+            }
+            haptic(12);
+            setStatus('正在核对口令…');
+            try {
+                const host = await HD.auth.pairWithPin({
+                    ip,
+                    port: DEFAULT_PORT,
+                    name: '我的手机',
+                    pin,
+                });
+                setStatus(`已添加「${host.name}」`, 'ok');
+                await persistHost(host);
+                close();
+                haptic(22);
+                HD.ui.toast.show(`已添加「${host.name}」`, 'success');
+            } catch (err) {
+                setStatus((err && err.message) || '连接失败，请重试', 'error');
+                haptic(20);
+            } finally {
+                if (button) {
+                    button.disabled = false;
+                    button.classList.remove('opacity-60');
+                }
+            }
+        }
+
+        function init() {
+            const closeButton = document.getElementById('btn-close-pairing');
+            if (closeButton) closeButton.addEventListener('click', close);
+
+            const pasteButton = document.getElementById('btn-paste-pair-link');
+            if (pasteButton) pasteButton.addEventListener('click', readClipboard);
+
+            const parseButton = document.getElementById('btn-parse-pair-link');
+            if (parseButton) parseButton.addEventListener('click', () => connectFromText(parseInput()));
+
+            const linkInput = document.getElementById('pair-link-input');
+            if (linkInput) {
+                linkInput.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        connectFromText(linkInput.value);
+                    }
+                });
+            }
+
+            const pinToggle = document.getElementById('btn-toggle-pin');
+            if (pinToggle) pinToggle.addEventListener('click', togglePinForm);
+
+            const startButton = document.getElementById('btn-start-pair');
+            if (startButton) startButton.addEventListener('click', startPinPairing);
+
+            const pinInput = document.getElementById('pair-pin-input');
+            if (pinInput) {
+                pinInput.addEventListener('input', () => {
+                    pinInput.value = pinInput.value.replace(/[^0-9]/g, '');
+                });
+                pinInput.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        startPinPairing();
+                    }
+                });
+            }
+        }
+
+        return { open, close, init };
+    })();
+
+    HD.ui.pairing = pairing;
+
+    // ------------------------------------------------------------------ #
+    // 主 Tab 切换
+    // ------------------------------------------------------------------ #
+
+    function switchTab(tab) {
+        const state = HD.state.get();
+        if (state.currentTab === tab) return;
+        haptic(10);
+        // 离开内置命令页时把可能按住的左键放掉，免得回来还按着。
+        if (HD.ui.trackpad) HD.ui.trackpad.releaseAll();
+        HD.state.setTab(tab);
+
+        const trackpad = document.getElementById('view-trackpad');
+        const matrix = document.getElementById('view-matrix');
+        const trackpadButton = document.getElementById('tab-btn-trackpad');
+        const matrixButton = document.getElementById('tab-btn-matrix');
+
+        if (tab === 'trackpad') {
+            trackpad.classList.remove('hidden');
+            trackpad.classList.add('flex');
+            matrix.classList.add('hidden');
+            matrix.classList.remove('flex');
+            trackpadButton.className = TAB_ACTIVE;
+            matrixButton.className = TAB_IDLE;
+        } else {
+            trackpad.classList.add('hidden');
+            trackpad.classList.remove('flex');
+            matrix.classList.remove('hidden');
+            matrix.classList.add('flex');
+            matrixButton.className = TAB_ACTIVE;
+            trackpadButton.className = TAB_IDLE;
+            HD.ui.bento.render();
+            HD.ui.bento.syncOrderList();
+        }
+        if (global.lucide) global.lucide.createIcons();
+    }
+
+    HD.ui.shell = { switchTab };
+
+    // ------------------------------------------------------------------ #
+    // 启动
+    // ------------------------------------------------------------------ #
+
+    function bindStaticControls() {
+        const trackpadTab = document.getElementById('tab-btn-trackpad');
+        if (trackpadTab) trackpadTab.addEventListener('click', () => switchTab('trackpad'));
+        const matrixTab = document.getElementById('tab-btn-matrix');
+        if (matrixTab) matrixTab.addEventListener('click', () => switchTab('matrix'));
+
+        const openDebug = document.getElementById('btn-open-debug');
+        if (openDebug) openDebug.addEventListener('click', debug.toggle);
+        const closeDebug = document.getElementById('btn-close-debug');
+        if (closeDebug) closeDebug.addEventListener('click', debug.toggle);
+        const clearLogs = document.getElementById('btn-clear-logs');
+        if (clearLogs) clearLogs.addEventListener('click', debug.clear);
+
+        const reconnect = document.getElementById('btn-reconnect');
+        if (reconnect) {
+            reconnect.addEventListener('click', () => {
+                const host = HD.state.getActiveHost();
+                if (!host) {
+                    pairing.open();
+                    return;
+                }
+                haptic(14);
+                if (host.needsRepair) {
+                    pairing.open();
+                    HD.ui.toast.show('这台电脑需要重新配对', 'warn');
+                    return;
+                }
+                HD.ui.toast.show('正在尝试重新连接…', 'info');
+                HD.pool.reconnectNow(host.id);
+            });
+        }
+    }
+
+    async function loadPersistedHosts() {
+        const hosts = await HD.store.loadHosts();
+        for (const host of hosts) {
+            host.online = false;
+            host.latency = null;
+            host.needsRepair = false;
+            host.version = host.version || null;
+            host.state = host.state || {};
+            host.sessionKey = await HD.store.loadSessionKey(host.id);
+        }
+        HD.state.setHosts(hosts);
+        return hosts;
+    }
+
+    async function boot() {
+        bindStaticControls();
+
+        HD.ui.sliders.init();
+        HD.ui.trackpad.init();
+        HD.ui.dpad.init();
+        HD.ui.media.init();
+        HD.ui.bento.init();
+        pairing.init();
+
+        HD.state.on((reason) => {
+            if (reason === 'hosts' || reason === 'activeHost') {
+                HD.ui.hosts.render();
+                HD.ui.hosts.syncAll();
+            }
+        });
+
+        await loadPersistedHosts();
+        HD.ui.hosts.render();
+        HD.ui.hosts.syncAll();
+        HD.ui.bento.render();
+
+        debug.append('RX', {
+            event: 'APP_READY',
+            hosts: HD.state.get().hosts.length,
+            crypto:
+                global.crypto && global.crypto.subtle
+                    ? 'Web Crypto'
+                    : '纯 JS 兜底（非安全上下文）',
+        });
+
+        HD.pool.bootstrap();
+
+        document.addEventListener('visibilitychange', () => HD.pool.handleVisibility());
+        if (global.lucide) global.lucide.createIcons();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
+    }
+})(window);
