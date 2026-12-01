@@ -485,6 +485,7 @@
         HD.ui.media.init();
         HD.ui.receipt.init();
         HD.ui.bento.init();
+        HD.ui.update.init();
         pairing.init();
 
         HD.state.on((reason) => {
@@ -518,6 +519,9 @@
             HD.pool.handleVisibility();
         });
         if (global.lucide) global.lucide.createIcons();
+
+        // 版本检查放最后且不 await：最多 3 秒，连不上就当没更新，绝不影响启动。
+        HD.ui.update.autoCheck();
     }
 
     if (document.readyState === 'loading') {

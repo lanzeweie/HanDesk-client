@@ -7,7 +7,7 @@
 
     // 客户端自己的版本号：与 src-tauri/tauri.conf.json 的 `version` 保持一致，
     // 浏览器预览没有构建产物可读，只能在这里写死一份。
-    HD.VERSION = '0.1.0';
+    HD.VERSION = '3.7.3';
 
     // 这台设备自己的名字：配对时随 PAIR_HELLO 上报，电脑端只用它做显示标签。
     // 身份永远是 device_id（UUID），同名不会互相顶替，只是列表里分不清谁是谁。
