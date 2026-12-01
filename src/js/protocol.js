@@ -40,9 +40,11 @@
         return () => subscribers.get(event).delete(handler);
     }
 
-    function waitFor(predicate, timeout = DEFAULT_TIMEOUT_MS) {
+    /** 等待一帧回执。必须带 hostId：全局等待者会让 A 机的 PONG 骗过 B 机的心跳，
+        半死连接就永远检测不出来；两台电脑撞上同名 action_id 时也会互相抢先结算。 */
+    function waitFor(hostId, predicate, timeout = DEFAULT_TIMEOUT_MS) {
         return new Promise((resolve, reject) => {
-            const entry = { predicate, resolve, reject };
+            const entry = { hostId, predicate, resolve, reject };
             entry.timer = setTimeout(() => {
                 const index = waiters.indexOf(entry);
                 if (index !== -1) waiters.splice(index, 1);
@@ -52,8 +54,9 @@
         });
     }
 
-    function settle(frame) {
+    function settle(hostId, frame) {
         const index = waiters.findIndex((w) => {
+            if (w.hostId !== hostId) return false;
             try {
                 return w.predicate(frame);
             } catch (err) {
@@ -101,11 +104,16 @@
             if (HD.ui && HD.ui.media) HD.ui.media.syncFromState();
         } else if (event === 'ORDERLIST_PUSH') {
             const items = (frame.payload || {}).items || [];
-            HD.state.setOrderList(items);
+            // 按主机存：切设备后不能再显示上一台的卡片，否则点下去只会换来「没有配置该动作」。
+            HD.state.setOrderList(hostId, items);
             if (HD.ui && HD.ui.bento) HD.ui.bento.render();
         } else if (event === 'ACTION_FAIL') {
             const payload = frame.payload || {};
-            if (HD.ui && HD.ui.toast) {
+            // 开了回执的指令失败时会「先回执、后 ACTION_FAIL」：错因已经进日志了，
+            // 这里再弹一条就是同一件事说两遍。
+            const suppressed =
+                HD.ui && HD.ui.receipt && HD.ui.receipt.suppressFail(payload.action_id);
+            if (HD.ui && HD.ui.toast && !suppressed) {
                 const code = frame.code;
                 const text =
                     code === 2001
@@ -118,7 +126,7 @@
         }
 
         // 等待者优先于订阅者：请求方拿到回执后不必再把同一条消息暴露给 UI
-        settle(frame);
+        settle(hostId, frame);
         const handlers = subscribers.get(event);
         if (handlers) {
             for (const handler of Array.from(handlers)) {
@@ -161,7 +169,7 @@
 
         let pending = null;
         if (opts.expect) {
-            pending = waitFor(opts.expect, opts.timeout || DEFAULT_TIMEOUT_MS);
+            pending = waitFor(host.id, opts.expect, opts.timeout || DEFAULT_TIMEOUT_MS);
         }
         ws.send(JSON.stringify(frame));
         if (!opts.silent) logFrame('TX', redact(frame));

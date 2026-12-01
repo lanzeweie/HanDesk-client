@@ -38,6 +38,25 @@
     HD.haptic = haptic;
 
     // ------------------------------------------------------------------ #
+    // 屏幕常亮（Tauri 原生命令）
+    // ------------------------------------------------------------------ #
+
+    /** 手机架在床头当遥控器时不能锁屏：App 进后台必须关掉，否则整晚亮着费电。 */
+    function keepAwake(enable) {
+        const core = global.__TAURI__ && global.__TAURI__.core;
+        // 浏览器预览里没有这个桥，静默跳过。
+        if (!core || typeof core.invoke !== 'function') return;
+        try {
+            const result = core.invoke('keep_awake', { enable: !!enable });
+            if (result && typeof result.catch === 'function') result.catch(() => {});
+        } catch (err) {
+            /* 老版本外壳没实现这条命令：不影响前面的功能 */
+        }
+    }
+
+    HD.keepAwake = keepAwake;
+
+    // ------------------------------------------------------------------ #
     // 调试抽屉
     // ------------------------------------------------------------------ #
 
@@ -142,7 +161,6 @@
 
         async function persistHost(host) {
             host.online = false;
-            host.latency = null;
             host.needsRepair = false;
             host.state = host.state || {};
             await HD.store.saveSessionKey(host.id, host.sessionKey);
@@ -250,7 +268,7 @@
                 const host = await HD.auth.pairWithPin({
                     ip,
                     port: DEFAULT_PORT,
-                    name: '我的手机',
+                    name: await HD.deviceName(),
                     pin,
                 });
                 setStatus(`已添加「${host.name}」`, 'ok');
@@ -266,6 +284,47 @@
                     button.disabled = false;
                     button.classList.remove('opacity-60');
                 }
+            }
+        }
+
+        /** Tauri 外壳的原生桥；浏览器预览里是 null。 */
+        function nativeCore() {
+            const core = global.__TAURI__ && global.__TAURI__.core;
+            return core && typeof core.invoke === 'function' ? core : null;
+        }
+
+        /** 局域网扫描：把第一台电脑的 IP 填进输入框，省得用户去电脑上翻 IP。 */
+        async function scanLan() {
+            const core = nativeCore();
+            const button = document.getElementById('btn-scan-lan');
+            if (!core || !button) return;
+            const label = button.querySelector('.js-scan-label');
+            haptic(10);
+            button.disabled = true;
+            button.classList.add('opacity-60');
+            if (label) label.textContent = '扫描中…';
+            setStatus('正在扫描同一局域网的电脑…');
+            try {
+                const found = await core.invoke('scan_mdns');
+                const hosts = (Array.isArray(found) ? found : []).filter((h) => h && h.ip);
+                if (!hosts.length) {
+                    setStatus('没扫到，手动填 IP', 'error');
+                    return;
+                }
+                const ipInput = document.getElementById('pair-host-ip');
+                if (ipInput) ipInput.value = String(hosts[0].ip);
+                // 设备名是电脑自己报的，只走 textContent，不拼 HTML。
+                const names = hosts.map((h) => String(h.name || h.hostname || h.ip)).join('、');
+                setStatus(`找到 ${hosts.length} 台：${names}`, 'ok');
+                if (hosts.length > 1) haptic(12);
+                const pinInput = document.getElementById('pair-pin-input');
+                if (ipInput && pinInput && !pinInput.value) setTimeout(() => pinInput.focus(), 60);
+            } catch (err) {
+                setStatus('扫描失败，手动填 IP', 'error');
+            } finally {
+                button.disabled = false;
+                button.classList.remove('opacity-60');
+                if (label) label.textContent = '扫描局域网';
             }
         }
 
@@ -291,6 +350,18 @@
 
             const pinToggle = document.getElementById('btn-toggle-pin');
             if (pinToggle) pinToggle.addEventListener('click', togglePinForm);
+
+            const scanButton = document.getElementById('btn-scan-lan');
+            if (scanButton) {
+                // 浏览器里没有 mDNS 桥，按钮留着只会让人白点。
+                if (nativeCore()) {
+                    scanButton.classList.remove('hidden');
+                    scanButton.classList.add('flex');
+                    scanButton.addEventListener('click', scanLan);
+                } else {
+                    scanButton.remove();
+                }
+            }
 
             const startButton = document.getElementById('btn-start-pair');
             if (startButton) startButton.addEventListener('click', startPinPairing);
@@ -394,7 +465,6 @@
         const hosts = await HD.store.loadHosts();
         for (const host of hosts) {
             host.online = false;
-            host.latency = null;
             host.needsRepair = false;
             host.version = host.version || null;
             host.state = host.state || {};
@@ -406,11 +476,14 @@
 
     async function boot() {
         bindStaticControls();
+        // 先把标题栏填上，别让副标题空着闪一下再被 await 后的渲染盖掉。
+        HD.ui.hosts.syncHeader();
 
         HD.ui.sliders.init();
         HD.ui.trackpad.init();
         HD.ui.dpad.init();
         HD.ui.media.init();
+        HD.ui.receipt.init();
         HD.ui.bento.init();
         pairing.init();
 
@@ -436,8 +509,14 @@
         });
 
         HD.pool.bootstrap();
+        // 当遥控器用的整段时间屏幕不该灭。
+        keepAwake(true);
 
-        document.addEventListener('visibilitychange', () => HD.pool.handleVisibility());
+        document.addEventListener('visibilitychange', () => {
+            // 进后台就别再常亮了（费电），回来再续上。
+            keepAwake(document.visibilityState === 'visible');
+            HD.pool.handleVisibility();
+        });
         if (global.lucide) global.lucide.createIcons();
     }
 

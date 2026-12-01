@@ -14,13 +14,27 @@
 
     let pendingConfirm = null;
 
+    function runningPillHtml() {
+        return '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-miBlue mi-dot-pulse">运行中</span>';
+    }
+
+    /** 「等待完成」跑着的时候这张卡不接受新指令：点它只是把这一次的输出调出来。 */
+    function blockedByRunning(item, reopen) {
+        if (!HD.ui.receipt || !HD.ui.receipt.isRunning(item.action_id)) return false;
+        if (reopen) HD.ui.receipt.openOutput(item.action_id);
+        else HD.ui.toast.show('上一次还在跑，等它结束再调', 'warn');
+        return true;
+    }
+
     function render() {
         const container = document.getElementById('bento-grid-container');
         const empty = document.getElementById('bento-empty');
         const badge = document.getElementById('matrix-count-badge');
         if (!container) return;
 
-        const items = HD.state.get().orderList || [];
+        // 列表按主机取：切了设备就只画这台电脑配的卡片。
+        const activeHost = HD.state.getActiveHost();
+        const items = HD.state.getOrderList(activeHost ? activeHost.id : null);
         container.innerHTML = '';
         if (badge) badge.textContent = items.length;
         if (empty) empty.classList.toggle('hidden', items.length > 0);
@@ -30,19 +44,24 @@
             const span = item.span === 2 ? 'col-span-2' : 'col-span-1';
 
             if (item.type === 'button') {
+                const isRunning = !!(HD.ui.receipt && HD.ui.receipt.isRunning(item.action_id));
                 card.className = `${span} bg-white hover:bg-slate-50/70 rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] transition select-none`;
                 card.innerHTML = `
-                    <div class="flex items-start justify-between">
+                    <div class="flex items-start justify-between gap-2">
                         <div class="w-10 h-10 rounded-2xl flex items-center justify-center ${
                             ACCENT_CLASS[item.accent] || ACCENT_CLASS.blue
                         }">
                             <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
                         </div>
-                        ${
-                            item.require_confirm
-                                ? '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-red-50 text-red-500">需确认</span>'
-                                : '<i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>'
-                        }
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${
+                                isRunning
+                                    ? runningPillHtml()
+                                    : item.require_confirm
+                                    ? '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-red-50 text-red-500">需确认</span>'
+                                    : '<i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>'
+                            }
+                        </div>
                     </div>
                     <div>
                         <div class="text-[13px] font-semibold text-miTextMain" data-role="title"></div>
@@ -66,10 +85,12 @@
                         }">
                             <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
                         </div>
-                        <div class="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                            isOn ? 'bg-miBlue justify-end' : 'bg-slate-200 justify-start'
-                        }">
-                            <div class="w-5 h-5 rounded-full bg-white shadow-sm"></div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <div class="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
+                                isOn ? 'bg-miBlue justify-end' : 'bg-slate-200 justify-start'
+                            }">
+                                <div class="w-5 h-5 rounded-full bg-white shadow-sm"></div>
+                            </div>
                         </div>
                     </div>
                     <div>
@@ -129,57 +150,130 @@
         if (global.lucide) global.lucide.createIcons();
     }
 
+    /** 每张卡都会先收到一帧「受理」（ACTION_START），用它解掉等待态：
+        跑 20 秒的脚本不该被 6 秒的等待回执判成超时（docs/receipt-protocol.md §5）。
+        结论不在这一帧上，交给 ACTION_DONE / ACTION_FAIL 的订阅（见 drainResult）。 */
     function expectAck(actionId) {
-        return (frame) =>
-            (frame.event === 'ACTION_DONE' || frame.event === 'ACTION_FAIL') &&
-            (frame.payload || {}).action_id === actionId;
+        return (frame) => {
+            const payload = frame.payload || {};
+            if (payload.action_id !== actionId) return false;
+            return (
+                frame.event === 'ACTION_START' ||
+                frame.event === 'ACTION_DONE' ||
+                frame.event === 'ACTION_FAIL'
+            );
+        };
+    }
+
+    // action_id → 本次执行的收尾回调。服务端对每张卡都先回一帧 ACTION_START（受理），
+    // 真正的成败在后面的 ACTION_DONE / ACTION_FAIL，所以结论走订阅而不是等待回执：
+    // 等回执那一条已经用来确认「电脑收到了」，拿它当结论会漏掉迟到的失败。
+    const pendingResults = new Map();
+
+    function drainResult(hostId, frame) {
+        const payload = frame.payload || {};
+        const entry = pendingResults.get(payload.action_id);
+        if (!entry || entry.hostId !== hostId) return;
+        pendingResults.delete(payload.action_id);
+        if (frame.event === 'ACTION_FAIL') {
+            if (entry.onFail) entry.onFail(frame);
+            return;
+        }
+        if (entry.onDone) entry.onDone(frame);
+    }
+
+    /** 发一条指令。onFail 只在失败/受理超时时叫：失败提示由 protocol.js 统一弹，
+        调用方只负责把自己预热的界面改回去（开关、滑块别停在没生效的状态上）。 */
+    function runAction(item, payload, onDone, onFail) {
+        const receipt = !!item._receipt;
+        const activeHost = HD.state.getActiveHost();
+        pendingResults.set(item.action_id, {
+            hostId: activeHost ? activeHost.id : null,
+            onDone,
+            onFail,
+        });
+        HD.protocol
+            .sendActive('ACTION_EXEC', payload, {
+                expect: expectAck(item.action_id),
+                timeout: receipt ? 8000 : 6000,
+            })
+            .catch(() => {
+                // 连「已受理」都没回来：电脑没醒，或者这条连接已经半死。
+                pendingResults.delete(item.action_id);
+                HD.ui.toast.show(
+                    receipt ? '没有收到这台电脑的回应，检查连接' : '执行超时，请检查连接',
+                    'warn'
+                );
+                if (onFail) onFail(null);
+            });
     }
 
     function triggerButton(item) {
+        if (blockedByRunning(item, true)) return;
         if (HD.haptic) HD.haptic(12);
         if (item.require_confirm) {
             openConfirmSheet(item);
             return;
         }
-        HD.protocol
-            .sendActive('ACTION_EXEC', { action_id: item.action_id }, { expect: expectAck(item.action_id) })
-            .then((frame) => {
-                if (frame.event === 'ACTION_DONE') HD.ui.toast.show(`已执行：${item.title}`, 'success');
-            })
-            .catch(() => HD.ui.toast.show('执行超时，请检查连接', 'warn'));
+        runAction(item, { action_id: item.action_id }, (frame) => {
+            if (!item._receipt && frame.event === 'ACTION_DONE') {
+                HD.ui.toast.show(`已执行：${item.title}`, 'success');
+            }
+        });
     }
 
     function triggerToggle(item) {
+        if (blockedByRunning(item, true)) return;
         if (HD.haptic) HD.haptic(12);
         const next = !item.value;
-        HD.protocol
-            .sendActive('ACTION_EXEC', { action_id: item.action_id, value: next }, {
-                expect: expectAck(item.action_id),
-            })
-            .then((frame) => {
-                if (frame.event !== 'ACTION_DONE') return;
+        const previous = item.value;
+        if (item._receipt) {
+            // 开了回执：先给手感（卡片立刻切到目标态），但命令失败时得翻回来，
+            // 否则卡片永远停在「已开启」，而电脑那边其实什么都没变。
+            item.value = next;
+            render();
+        }
+        runAction(
+            item,
+            { action_id: item.action_id, value: next },
+            (frame) => {
+                if (item._receipt || frame.event !== 'ACTION_DONE') return;
                 item.value = next;
                 render();
                 HD.ui.toast.show(`${item.title} 已${next ? '开启' : '关闭'}`, 'info');
-            })
-            .catch(() => HD.ui.toast.show('执行超时，请检查连接', 'warn'));
+            },
+            () => {
+                if (!item._receipt) return;
+                item.value = previous;
+                render();
+            }
+        );
     }
 
     function triggerSlider(actionId, value) {
+        const activeHost = HD.state.getActiveHost();
+        const item = HD.state
+            .getOrderList(activeHost ? activeHost.id : null)
+            .find((o) => o.action_id === actionId);
+        if (!item) return;
+        if (blockedByRunning(item, false)) return;
         if (HD.haptic) HD.haptic(10);
-        const item = (HD.state.get().orderList || []).find((o) => o.action_id === actionId);
-        HD.protocol
-            .sendActive('ACTION_EXEC', { action_id: actionId, value }, {
-                expect: expectAck(actionId),
-            })
-            .then((frame) => {
+        const previous = typeof item.value === 'number' ? item.value : null;
+        runAction(
+            item,
+            { action_id: actionId, value },
+            (frame) => {
                 if (frame.event !== 'ACTION_DONE') return;
-                if (item) {
-                    item.value = value;
-                    HD.ui.toast.show(`${item.title} 已设为 ${value}${item.unit || ''}`, 'success');
-                }
-            })
-            .catch(() => HD.ui.toast.show('执行超时，请检查连接', 'warn'));
+                item.value = value;
+                HD.ui.toast.show(`${item.title} 已设为 ${value}${item.unit || ''}`, 'success');
+            },
+            () => {
+                // 没写成功就把值改回去：滑块不能停在电脑从来没生效过的位置。
+                if (previous === null) return;
+                item.value = previous;
+                render();
+            }
+        );
     }
 
     /** 打开这一页就顺手对齐一次，不打扰用户；ORDERLIST_PUSH 回来会自动重渲染。 */
@@ -202,21 +296,17 @@
 
         if (title) title.textContent = `确认执行「${item.title}」？`;
         if (desc) desc.textContent = item.confirm_msg || '此操作将直接影响远程电脑状态。';
+        execButton.textContent = '确认执行';
 
         pendingConfirm = item;
         execButton.onclick = () => {
             closeConfirmSheet();
             if (HD.haptic) HD.haptic(20);
-            HD.protocol
-                .sendActive('ACTION_EXEC', { action_id: item.action_id, confirmed: true }, {
-                    expect: expectAck(item.action_id),
-                })
-                .then((frame) => {
-                    if (frame.event === 'ACTION_DONE') {
-                        HD.ui.toast.show(`已发送指令：${item.title}`, 'warn');
-                    }
-                })
-                .catch(() => HD.ui.toast.show('执行超时，请检查连接', 'warn'));
+            runAction(item, { action_id: item.action_id, confirmed: true }, (frame) => {
+                if (!item._receipt && frame.event === 'ACTION_DONE') {
+                    HD.ui.toast.show(`已发送指令：${item.title}`, 'warn');
+                }
+            });
         };
         backdrop.classList.remove('hidden');
     }
@@ -236,6 +326,14 @@
                 if (event.target === backdrop) closeConfirmSheet();
             });
         }
+
+        HD.protocol.subscribe('ACTION_DONE', (frame, hostId) => drainResult(hostId, frame));
+        HD.protocol.subscribe('ACTION_FAIL', (frame, hostId) => drainResult(hostId, frame));
+
+        // 换电脑了：上一台没等到的结论不会再来了，别留着它去改这一台的卡片。
+        HD.state.on((reason) => {
+            if (reason === 'activeHost') pendingResults.clear();
+        });
     }
 
     HD.ui.bento = { init, render, syncOrderList, openConfirmSheet, closeConfirmSheet };

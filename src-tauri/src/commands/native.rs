@@ -49,3 +49,22 @@ fn android_set_keep_screen_on(enable: bool) -> Result<(), String> {
 
     Ok(())
 }
+
+/// 这台设备自己的名字，配对时随 PAIR_HELLO 上报，电脑端只用来做设备列表的标签。
+///
+/// 身份永远是 device_id（UUID），名字重复不会顶掉谁，但同名会让列表分不清，
+/// 所以前端在拿不到真名时会退回到「平台 · 短码」。
+/// 桌面先取主机名；Android 要读 `Build.MODEL`、iOS 要读 `UIDevice.name`，
+/// 这两条原生路径还没接，返回空串让前端自己兜底。
+#[tauri::command]
+pub fn device_name() -> String {
+    for key in ["COMPUTERNAME", "HOSTNAME"] {
+        if let Ok(value) = std::env::var(key) {
+            let text = value.trim();
+            if !text.is_empty() {
+                return text.to_string();
+            }
+        }
+    }
+    String::new()
+}

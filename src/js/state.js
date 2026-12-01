@@ -5,12 +5,87 @@
 
     const HD = (global.HanDeck = global.HanDeck || {});
 
+    // 客户端自己的版本号：与 src-tauri/tauri.conf.json 的 `version` 保持一致，
+    // 浏览器预览没有构建产物可读，只能在这里写死一份。
+    HD.VERSION = '0.1.0';
+
+    // 这台设备自己的名字：配对时随 PAIR_HELLO 上报，电脑端只用它做显示标签。
+    // 身份永远是 device_id（UUID），同名不会互相顶替，只是列表里分不清谁是谁。
+    const DEVICE_NAME_KEY = 'handeck_device_name';
+    let deviceNameCache = null;
+
+    function platformLabel() {
+        const ua = (global.navigator && global.navigator.userAgent) || '';
+        if (/iPhone/i.test(ua)) return 'iPhone';
+        if (/iPad/i.test(ua)) return 'iPad';
+        if (/Android/i.test(ua)) return 'Android';
+        if (/Windows/i.test(ua)) return 'Windows';
+        if (/Macintosh|Mac OS X/i.test(ua)) return 'Mac';
+        if (/Linux/i.test(ua)) return 'Linux';
+        return '浏览器';
+    }
+
+    /** 4 位短码：同一台设备只生成一次，存在本地，重启不变。 */
+    function shortCode() {
+        const bytes = new Uint8Array(2);
+        if (global.crypto && global.crypto.getRandomValues) {
+            global.crypto.getRandomValues(bytes);
+        } else {
+            bytes[0] = Math.floor(Math.random() * 256);
+            bytes[1] = Math.floor(Math.random() * 256);
+        }
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    }
+
+    function rememberName(name) {
+        deviceNameCache = name;
+        try {
+            localStorage.setItem(DEVICE_NAME_KEY, name);
+        } catch (err) {
+            /* 隐私模式写不进去也无所谓，本次运行内存里那份够用 */
+        }
+    }
+
+    /** 同步取名字：Tauri 还没答复时也能立刻拿到一个能区分的标签。 */
+    function deviceNameSync() {
+        if (deviceNameCache) return deviceNameCache;
+        let saved = '';
+        try {
+            saved = localStorage.getItem(DEVICE_NAME_KEY) || '';
+        } catch (err) {
+            saved = '';
+        }
+        if (!saved) saved = `${platformLabel()} · ${shortCode()}`;
+        rememberName(saved);
+        return saved;
+    }
+
+    /** 优先问原生拿真名（Android 型号 / iOS 设备名 / 桌面主机名），拿不到就用「平台 · 短码」。 */
+    async function deviceName() {
+        const core = global.__TAURI__ && global.__TAURI__.core;
+        if (core && typeof core.invoke === 'function') {
+            try {
+                const native = await core.invoke('device_name');
+                const text = String(native || '').trim();
+                if (text) rememberName(text);
+            } catch (err) {
+                // 原生命令还没实现：安静退回到本地生成的短码名。
+            }
+        }
+        return deviceNameSync();
+    }
+
+    HD.deviceName = deviceName;
+    HD.deviceNameSync = deviceNameSync;
+
     const appState = {
         hosts: [],
         activeHostId: null,
         currentTab: 'trackpad',
         isDpadMode: false,
-        orderList: [],
+        // host.id → 该电脑的自定指令卡片。一台一份：切设备时列表跟着换，
+        // 不会拿 A 机的卡片去发给 B 机（服务端只会回「没有配置该动作」）。
+        orderListByHost: {},
     };
 
     const listeners = new Set();
@@ -30,9 +105,13 @@
         return () => listeners.delete(listener);
     }
 
-    /** `get()` 返回整个状态；`get('hosts')` 取单个字段（后者是为了避免调用方再拆一层）。 */
+    /** `get()` 返回整个状态；`get('hosts')` 取单个字段（后者是为了避免调用方再拆一层）。
+        `get('orderList')` 是给还没换成 getOrderList 的老调用兜一下：按当前主机取。 */
     function get(key) {
-        if (typeof key === 'string') return appState[key];
+        if (typeof key === 'string') {
+            if (key === 'orderList') return getOrderList(appState.activeHostId);
+            return appState[key];
+        }
         return appState;
     }
 
@@ -91,8 +170,21 @@
         return host;
     }
 
-    function setOrderList(items) {
-        appState.orderList = Array.isArray(items) ? items : [];
+    function setOrderList(hostId, items) {
+        if (!hostId) return;
+        appState.orderListByHost[hostId] = Array.isArray(items) ? items : [];
+        emit('orderList');
+    }
+
+    function getOrderList(hostId) {
+        if (!hostId) return [];
+        return appState.orderListByHost[hostId] || [];
+    }
+
+    /** 设备被移除：它那份列表一起删，别在内存里留一台已经不存在的电脑。 */
+    function forgetOrderList(hostId) {
+        if (!hostId || !(hostId in appState.orderListByHost)) return;
+        delete appState.orderListByHost[hostId];
         emit('orderList');
     }
 
@@ -120,6 +212,8 @@
         patchHost,
         patchHostState,
         setOrderList,
+        getOrderList,
+        forgetOrderList,
         setTab,
         setDpadMode,
     };

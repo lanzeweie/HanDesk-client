@@ -1,5 +1,5 @@
-/* 音量 / 亮度粗壮胶囊滑块：拖动只改显示，松手才发 HW_SET；
-   回执与物理按键变化都回写 UI。 */
+/* 音量 / 亮度一体卡：整张卡片就是滑动面，填充层从左侧长出来。
+   拖动只改显示，松手才发 HW_SET；回执与物理按键变化都回写 UI。 */
 (function (global) {
     'use strict';
 
@@ -10,6 +10,15 @@
         return HD.state.getActiveHost();
     }
 
+    function card(type) {
+        return document.querySelector(`[data-slider="${type}"]`);
+    }
+
+    function part(type, selector) {
+        const el = card(type);
+        return el ? el.querySelector(selector) : null;
+    }
+
     // 拖动中、以及松手后的短窗口内，拒绝服务端状态覆盖正在被手指控制的滑块。
     // 否则每个在途 HW_SET 的回执都会把滑块拽回发送时刻的旧值，视觉上就是「回弹」。
     const DRAG_GUARD_MS = 400;
@@ -17,15 +26,30 @@
     const guardUntil = { volume: 0, brightness: 0 };
     let volumeIconKey = '';
 
+    // 图标手写在本地，避免拖动时反复全页跑 lucide.createIcons 造成掉帧。
+    const ICON_BODY = {
+        'volume-2':
+            '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
+        'volume-x':
+            '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
+    };
+
+    function iconSvg(name) {
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" ' +
+            `stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON_BODY[name]}</svg>`
+        );
+    }
+
     function guarded(type) {
         if (draggingType === type) return true;
         return Date.now() < guardUntil[type];
     }
 
     function renderVolume(state) {
-        const volumeValue = document.getElementById('val-volume');
-        const volumeFill = document.getElementById('fill-volume');
-        const volumeIcon = document.getElementById('icon-volume');
+        const volumeValue = part('volume', '.js-val');
+        const volumeFill = part('volume', '.js-fill');
+        const volumeIcon = part('volume', '.js-vol-icon');
         const rawVolume = typeof state.volume === 'number' ? state.volume : 0;
         const muted = !!state.muted;
 
@@ -35,30 +59,25 @@
             const iconName = muted || rawVolume === 0 ? 'volume-x' : 'volume-2';
             const colorClass = muted ? 'text-red-500' : 'text-miBlue';
             const key = `${iconName}|${colorClass}`;
-            // 图标没变就不重建：createIcons 会全页扫描，拖动时每帧调一次会明显卡。
+            // 图标没变就不重建，拖动时每帧重建 SVG 是白费力气。
             if (key !== volumeIconKey) {
                 volumeIconKey = key;
-                // lucide 已把 <i> 换成 <svg>，SVG 的 className 只读，只能走 attribute。
-                volumeIcon.setAttribute('data-lucide', iconName);
-                volumeIcon.setAttribute('class', `w-4 h-4 ${colorClass}`);
-                if (global.lucide) global.lucide.createIcons();
+                volumeIcon.className = `js-vol-icon inline-flex ${colorClass}`;
+                volumeIcon.innerHTML = iconSvg(iconName);
             }
         }
     }
 
     function renderBrightness(state) {
-        const brightnessValue = document.getElementById('val-brightness');
-        const brightnessFill = document.getElementById('fill-brightness');
-        const sunIcon = document.getElementById('icon-brightness');
-        const brightnessCard = document.getElementById('card-brightness');
-        const brightnessSlider = document.getElementById('slider-brightness');
+        const brightnessCard = card('brightness');
+        const brightnessValue = part('brightness', '.js-val');
+        const brightnessFill = part('brightness', '.js-fill');
+        const sunIcon = part('brightness', '.js-sun-icon');
         const hasBrightness = typeof state.brightness === 'number';
 
         if (brightnessCard) {
             brightnessCard.classList.toggle('opacity-45', !hasBrightness);
-        }
-        if (brightnessSlider) {
-            brightnessSlider.classList.toggle('pointer-events-none', !hasBrightness);
+            brightnessCard.classList.toggle('pointer-events-none', !hasBrightness);
         }
         if (brightnessValue) {
             brightnessValue.textContent = hasBrightness ? `${state.brightness}%` : '不支持';
@@ -74,10 +93,10 @@
     function syncFromState() {
         const host = activeHost();
         if (!host) {
-            const volumeValue = document.getElementById('val-volume');
-            const brightnessValue = document.getElementById('val-brightness');
-            const volumeFill = document.getElementById('fill-volume');
-            const brightnessFill = document.getElementById('fill-brightness');
+            const volumeValue = part('volume', '.js-val');
+            const brightnessValue = part('brightness', '.js-val');
+            const volumeFill = part('volume', '.js-fill');
+            const brightnessFill = part('brightness', '.js-fill');
             if (volumeValue) volumeValue.textContent = '--%';
             if (brightnessValue) brightnessValue.textContent = '--%';
             if (volumeFill) volumeFill.style.width = '0%';
@@ -99,8 +118,8 @@
     }
 
     function init() {
-        document.querySelectorAll('.pill-slider-track').forEach((track) => {
-            const type = track.dataset.type;
+        document.querySelectorAll('[data-slider]').forEach((track) => {
+            const type = track.dataset.slider;
             let isDragging = false;
             let lastX = null;
 
@@ -128,6 +147,8 @@
             };
 
             track.addEventListener('pointerdown', (event) => {
+                // 卡内的静音按钮自己处理点击，别顺手把音量跳到按钮所在的位置。
+                if (event.target.closest('[data-action="mute"]')) return;
                 isDragging = true;
                 draggingType = type;
                 track.classList.add('dragging');
@@ -169,7 +190,7 @@
             track.addEventListener('pointercancel', endDrag);
         });
 
-        const muteButton = document.getElementById('btn-toggle-mute');
+        const muteButton = document.querySelector('.js-mute-btn');
         if (muteButton) {
             muteButton.addEventListener('click', toggleMute);
         }

@@ -111,7 +111,7 @@
             stopHeartbeat(host.id);
             sockets.delete(host.id);
             const wasOnline = !!HD.state.getHost(host.id)?.online;
-            HD.state.patchHost(host.id, { online: false, connectionState: 'disconnected', latency: null });
+            HD.state.patchHost(host.id, { online: false, connectionState: 'disconnected' });
             if (wasOnline && HD.ui && HD.ui.hosts) {
                 HD.ui.hosts.render();
                 HD.ui.hosts.syncHeader();
@@ -149,16 +149,22 @@
         }
 
         if (type === 'AUTH_OK') {
-            const serverVersion = (frame.payload || {}).server_version || null;
+            const payload = frame.payload || {};
+            const serverVersion = payload.server_version || null;
+            const serverName = String(payload.server_name || '').trim();
+            // 电脑名永远以服务端为准：电脑上改名后手机连一次就跟着变。
+            const nameChanged = !!serverName && serverName !== host.name;
+            // 下面 patchHost 会就地改同一个对象，所以版本/名字的变化要提前算。
+            const versionChanged = !!serverVersion && serverVersion !== host.version;
             HD.state.patchHost(host.id, {
                 online: true,
                 connectionState: 'ready',
                 needsRepair: false,
-                latency: null,
                 version: serverVersion,
+                ...(nameChanged ? { name: serverName } : {}),
             });
-            // 版本号跟着主机一起存，下次打开 App 连上之前也能显示对。
-            if (serverVersion && serverVersion !== host.version) {
+            // 名字和版本号跟着主机一起存，下次打开 App 连上之前也能显示对。
+            if (nameChanged || versionChanged) {
                 HD.store.saveHosts(HD.state.get().hosts).catch(() => {});
             }
             if (HD.ui && HD.ui.hosts) {
@@ -166,6 +172,9 @@
                 HD.ui.hosts.syncHeader();
             }
             if (HD.ui && HD.ui.sliders) HD.ui.sliders.syncFromState();
+            // 真的连上了就把退避计数器清零：只在 scheduleReconnect 里自增的话，
+            // 断过几次网之后退避就固化在 15 秒，之后每次重连都白等这么久。
+            session(host.id).retryAttempt = 0;
             startHeartbeat(host.id);
             // 就绪后拉一次完整状态与指令列表
             HD.protocol
@@ -210,13 +219,9 @@
         }
 
         if (type === 'PONG') {
-            const state = session(host.id);
-            state.missCount = 0;
-            const clientTs = (frame.payload || {}).client_ts;
-            if (typeof clientTs === 'number') {
-                HD.state.patchHost(host.id, { latency: Math.max(0, Date.now() - clientTs) });
-                if (HD.ui && HD.ui.hosts) HD.ui.hosts.render();
-            }
+            // 只用来续命：之前每收到一次 PONG 就重算延迟并重建整条胶囊栏，
+            // 相当于每个心跳周期白跑一次 DOM + lucide 全页扫描。延迟数字已经不上屏了。
+            session(host.id).missCount = 0;
         }
 
         HD.protocol.dispatch(host.id, frame);
@@ -230,7 +235,11 @@
             const host = HD.state.getHost(hostId);
             if (!host || !host.online) return;
             try {
-                const pong = HD.protocol.waitFor((f) => f.event === 'PONG', PONG_TIMEOUT_MS);
+                const pong = HD.protocol.waitFor(
+                    hostId,
+                    (f) => f.event === 'PONG',
+                    PONG_TIMEOUT_MS
+                );
                 await HD.protocol.sendTo(host, 'PING', { client_ts: Date.now() }, { silent: true });
                 await pong;
             } catch (err) {
@@ -312,6 +321,9 @@
         if (document.visibilityState !== 'visible') return;
         for (const host of HD.state.get().hosts) {
             if (host.online) continue;
+            // 待重配的机器没有可用密钥，连多少次都是白打一轮鉴权失败，
+            // 切回前台还要弹一条「请重新配对」来骚扰用户。
+            if (host.needsRepair) continue;
             const state = session(host.id);
             state.retryAttempt = 0;
             reconnectNow(host.id);

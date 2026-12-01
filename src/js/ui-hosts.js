@@ -1,9 +1,13 @@
-/* 顶部多主机胶囊栏：渲染、切换、在线状态与延迟展示。 */
+/* 顶部多主机胶囊栏：渲染、切换与在线状态。 */
 (function (global) {
     'use strict';
 
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
+
+    // 长按多久算「要管理这台设备」而不是「切过去」。
+    const LONG_PRESS_MS = 550;
+    const MOVE_TOLERANCE_PX = 10;
 
     function render() {
         const container = document.getElementById('host-switcher-bar');
@@ -15,7 +19,7 @@
             const isActive = host.id === state.activeHostId;
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = `px-3.5 py-1.5 rounded-full text-xs flex items-center gap-2 shrink-0 transition active:scale-95 ${
+            button.className = `px-3.5 py-1.5 rounded-full text-xs flex items-center gap-2 shrink-0 select-none transition active:scale-95 ${
                 isActive
                     ? 'bg-miTextMain text-white shadow-sm font-semibold'
                     : 'bg-white text-miTextMain border border-miBorder hover:bg-slate-50 font-medium'
@@ -25,10 +29,10 @@
                 ? '<span class="w-2 h-2 rounded-full bg-miGreen mi-dot-pulse shrink-0"></span>'
                 : '<span class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>';
 
-            const latency = host.online
-                ? `<span class="text-[11px] tabular-nums ${isActive ? 'text-emerald-300' : 'text-miGreen'}">${
-                      host.latency == null ? '--' : host.latency
-                  }ms</span>`
+            // 延迟数字对操作没有任何指导意义（局域网里都是个位数毫秒），在线就不显示多余信息。
+            // 只有掉线时才需要一个词，说明这台为什么点不动。
+            const status = host.online
+                ? ''
                 : `<span class="text-[11px] ${isActive ? 'text-slate-400' : 'text-miTextSub'}">${
                       host.needsRepair ? '待重配' : '离线'
                   }</span>`;
@@ -36,10 +40,10 @@
             button.innerHTML = `
                 ${dot}
                 <span class="truncate max-w-[120px]"></span>
-                ${latency}
+                ${status}
             `;
             button.querySelector('span.truncate').textContent = host.name;
-            button.addEventListener('click', () => selectHost(host.id));
+            bindHostButton(button, host);
             container.appendChild(button);
         }
 
@@ -64,11 +68,102 @@
         HD.state.setActiveHost(hostId);
         render();
         syncAll();
+        // 新主机的指令列表要马上拉一次：内存里留的是它自己那份，可能是空的或过期的。
+        // 只在切换时发，不放进渲染路径，免得每帧一条 GET_ORDERLIST。
+        if (HD.ui.bento) HD.ui.bento.syncOrderList();
         const host = HD.state.getActiveHost();
         HD.ui.toast.show(
             `已切换至「${host.name}」`,
             host.online ? 'success' : 'warn'
         );
+    }
+
+    /** 点一下切过去，按住不放弹「移除这台电脑」。 */
+    function bindHostButton(button, host) {
+        let timer = null;
+        let longPressed = false;
+        let startX = 0;
+        let startY = 0;
+
+        function stopTimer() {
+            if (timer) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        }
+
+        button.addEventListener('pointerdown', (event) => {
+            if (event.pointerType === 'mouse' && event.button !== 0) return;
+            longPressed = false;
+            startX = event.clientX;
+            startY = event.clientY;
+            stopTimer();
+            timer = setTimeout(() => {
+                timer = null;
+                longPressed = true;
+                if (HD.haptic) HD.haptic(18);
+                askRemove(host);
+            }, LONG_PRESS_MS);
+        });
+
+        button.addEventListener('pointermove', (event) => {
+            if (!timer) return;
+            if (
+                Math.abs(event.clientX - startX) > MOVE_TOLERANCE_PX ||
+                Math.abs(event.clientY - startY) > MOVE_TOLERANCE_PX
+            ) {
+                stopTimer();
+            }
+        });
+
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach((name) => {
+            button.addEventListener(name, stopTimer);
+        });
+
+        button.addEventListener('click', (event) => {
+            if (longPressed) {
+                // 长按松手也会来一次 click，别让它顺手把设备切过去。
+                longPressed = false;
+                event.preventDefault();
+                return;
+            }
+            selectHost(host.id);
+        });
+
+        // 手机上长按按钮会弹系统的复制菜单，挡住它。
+        button.addEventListener('contextmenu', (event) => event.preventDefault());
+    }
+
+    function askRemove(host) {
+        const backdrop = document.getElementById('confirm-sheet-backdrop');
+        const title = document.getElementById('confirm-sheet-title');
+        const desc = document.getElementById('confirm-sheet-desc');
+        const execButton = document.getElementById('confirm-sheet-exec-btn');
+        if (!backdrop || !execButton) return;
+
+        if (title) title.textContent = `移除「${host.name}」？`;
+        if (desc) desc.textContent = '这台手机会删掉它的配对密钥并断开连接，下次要用得重新扫码。';
+        execButton.textContent = '移除';
+        execButton.onclick = () => {
+            HD.ui.bento.closeConfirmSheet();
+            if (HD.haptic) HD.haptic(20);
+            forgetHost(host);
+        };
+        backdrop.classList.remove('hidden');
+    }
+
+    /** 只管这台手机自己：断开连接、删密钥、从列表划掉。电脑那边的白名单在编辑器里清。 */
+    async function forgetHost(host) {
+        HD.pool.disconnect(host.id);
+        await HD.store.deleteSessionKey(host.id);
+        HD.state.removeHost(host.id);
+        await HD.store.saveHosts(HD.state.get().hosts);
+        // 那套自定指令属于被删掉的电脑，连它那份列表一起删。
+        HD.state.forgetOrderList(host.id);
+        HD.ui.bento.render();
+        // 删掉的可能是当前这台：新的当前主机要重新拉一次自己的列表。
+        HD.ui.bento.syncOrderList();
+        HD.ui.toast.show(`已移除「${host.name}」`, 'success');
     }
 
     function syncAll() {
@@ -78,13 +173,30 @@
         syncHeader();
     }
 
+    /**
+     * 版本号分两段：`app` 恒显示且是主段，`host` 只有连上才出现、配色更淡。
+     * 不用「·」这类字符拼接，靠间距 + 一根竖线分区，等宽字体保证数字不抖。
+     */
+    function syncVersions(host) {
+        const appEl = document.getElementById('subtitle-app');
+        const hostEl = document.getElementById('subtitle-host');
+        const sepEl = document.getElementById('subtitle-sep');
+        if (appEl) appEl.textContent = `app v${HD.VERSION}`;
+
+        const showHost = !!(host && host.online && host.version);
+        if (sepEl) sepEl.classList.toggle('hidden', !showHost);
+        if (hostEl) {
+            hostEl.classList.toggle('hidden', !showHost);
+            hostEl.textContent = showHost ? `host v${host.version}` : '';
+        }
+    }
+
     function syncHeader() {
         const host = HD.state.getActiveHost();
         const title = document.getElementById('header-title');
-        const subtitle = document.getElementById('header-subtitle');
         const offlineBanner = document.getElementById('offline-banner');
         if (title) title.textContent = host ? `HanDeck · ${host.name}` : 'HanDeck';
-        if (subtitle) subtitle.textContent = host && host.version ? `v${host.version}` : 'v—';
+        syncVersions(host);
         if (!host) {
             if (offlineBanner) offlineBanner.classList.add('hidden');
             return;

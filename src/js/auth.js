@@ -1,7 +1,8 @@
 /* 配对与加密：帧签名（HMAC-SHA256）+ 扫码配对 / 6 位口令配对。
    优先用 Web Crypto；在 http://192.168.x.x 这类非安全上下文里 `crypto.subtle`
-   会被浏览器禁用，此时退回纯 JS 实现（SHA-256 / HMAC / PBKDF2），保证手机
-   浏览器也能完成配对。两条路径输出必须逐字节一致。 */
+   会被浏览器禁用，此时退回纯 JS 实现（SHA-256 / HMAC / PBKDF2，见 js/hash-core.js），
+   保证手机浏览器也能完成配对。两条路径输出必须逐字节一致。
+   PBKDF2 那 10 万轮挪进 js/pbkdf2-worker.js：主线程冻几十秒等于配对时整个界面假死。 */
 (function (global) {
     'use strict';
 
@@ -10,6 +11,8 @@
     const PAIR_SCHEME = 'handeckd://pair';
     const PAIR_TIMEOUT_MS = 15000;
     const PBKDF2_ITERATIONS = 100000;
+    // worker 算 10 万轮顶多几秒；给到 60 秒是为了慢设备，超了就当线程没起来。
+    const WORKER_TIMEOUT_MS = 60000;
 
     function subtleAvailable() {
         return !!(global.crypto && global.crypto.subtle);
@@ -17,112 +20,14 @@
 
     // ---------------------------------------------------------------- //
     // 纯 JS SHA-256 / HMAC / PBKDF2（非安全上下文兜底）
+    // 实现在 js/hash-core.js（普通脚本，worker 也要 importScripts 它）。
+    // 这里只留一层取值：模块没加载就明确报错，别在 10 万轮里跑到第 9 万轮才炸。
     // ---------------------------------------------------------------- //
 
-    const SHA256_K = new Uint32Array([
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-    ]);
-
-    function rotr32(value, bits) {
-        return ((value >>> bits) | (value << (32 - bits))) >>> 0;
-    }
-
-    function sha256Bytes(input) {
-        const length = input.length;
-        const paddedLength = (((length + 9) + 63) >> 6) << 6;
-        const buffer = new Uint8Array(paddedLength);
-        buffer.set(input);
-        buffer[length] = 0x80;
-
-        const view = new DataView(buffer.buffer);
-        const bitLength = length * 8;
-        view.setUint32(paddedLength - 8, Math.floor(bitLength / 4294967296));
-        view.setUint32(paddedLength - 4, bitLength >>> 0);
-
-        const h = new Uint32Array([
-            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-        ]);
-        const w = new Uint32Array(64);
-
-        for (let offset = 0; offset < paddedLength; offset += 64) {
-            for (let i = 0; i < 16; i += 1) w[i] = view.getUint32(offset + i * 4);
-            for (let i = 16; i < 64; i += 1) {
-                const s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-                const s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-                w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-            }
-
-            let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
-            for (let i = 0; i < 64; i += 1) {
-                const s1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
-                const ch = (e & f) ^ (~e & g);
-                const t1 = (hh + s1 + ch + SHA256_K[i] + w[i]) >>> 0;
-                const s0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
-                const maj = (a & b) ^ (a & c) ^ (b & c);
-                const t2 = (s0 + maj) >>> 0;
-                hh = g; g = f; f = e; e = (d + t1) >>> 0;
-                d = c; c = b; b = a; a = (t1 + t2) >>> 0;
-            }
-            h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0;
-            h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
-            h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0;
-            h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
-        }
-
-        const digest = new Uint8Array(32);
-        const digestView = new DataView(digest.buffer);
-        for (let i = 0; i < 8; i += 1) digestView.setUint32(i * 4, h[i]);
-        return digest;
-    }
-
-    const HMAC_BLOCK = 64;
-
-    function hmacSha256Bytes(key, message) {
-        const normalizedKey = key.length > HMAC_BLOCK ? sha256Bytes(key) : key;
-        const inner = new Uint8Array(HMAC_BLOCK + message.length);
-        const outer = new Uint8Array(HMAC_BLOCK + 32);
-        for (let i = 0; i < HMAC_BLOCK; i += 1) {
-            const byte = i < normalizedKey.length ? normalizedKey[i] : 0;
-            inner[i] = byte ^ 0x36;
-            outer[i] = byte ^ 0x5c;
-        }
-        inner.set(message, HMAC_BLOCK);
-        outer.set(sha256Bytes(inner), HMAC_BLOCK);
-        return sha256Bytes(outer);
-    }
-
-    function pbkdf2Sha256Bytes(password, salt, iterations, keyLength) {
-        const normalizedKey = password.length > HMAC_BLOCK ? sha256Bytes(password) : password;
-        // U1 的输入长度随 salt 变化，用通用实现；后续每轮输入固定 32 字节，
-        // 复用两块缓冲，避免 10 万次迭代里疯狂分配内存。
-        const firstBlock = new Uint8Array(salt.length + 4);
-        firstBlock.set(salt);
-        firstBlock[salt.length + 3] = 1;
-
-        const innerPad = new Uint8Array(HMAC_BLOCK + 32);
-        const outerPad = new Uint8Array(HMAC_BLOCK + 32);
-        for (let i = 0; i < HMAC_BLOCK; i += 1) {
-            const byte = i < normalizedKey.length ? normalizedKey[i] : 0;
-            innerPad[i] = byte ^ 0x36;
-            outerPad[i] = byte ^ 0x5c;
-        }
-
-        let u = hmacSha256Bytes(normalizedKey, firstBlock);
-        const result = Uint8Array.from(u);
-        for (let round = 1; round < iterations; round += 1) {
-            innerPad.set(u, HMAC_BLOCK);
-            outerPad.set(sha256Bytes(innerPad), HMAC_BLOCK);
-            u = sha256Bytes(outerPad);
-            for (let i = 0; i < result.length; i += 1) result[i] ^= u[i];
-        }
-        return result.subarray(0, keyLength);
+    function pureHash() {
+        const core = global.HanDeckHash;
+        if (!core) throw new Error('哈希模块没加载，配对的前端文件不完整');
+        return core;
     }
 
     // ---------------------------------------------------------------- //
@@ -157,7 +62,7 @@
             const signature = await crypto.subtle.sign('HMAC', cryptoKey, messageBytes);
             return bytesToHex(new Uint8Array(signature));
         }
-        return bytesToHex(hmacSha256Bytes(keyBytes, messageBytes));
+        return bytesToHex(pureHash().hmacSha256Bytes(keyBytes, messageBytes));
     }
 
     /** 完整 64 位 hex 的 HMAC-SHA256 */
@@ -172,13 +77,29 @@
         return full.slice(0, 32);
     }
 
-    /** 口令派生会话密钥：PBKDF2-SHA256(pin, mac, 100000) → 64 hex */
+    /** 口令派生会话密钥：PBKDF2-SHA256(pin, mac, 100000) → 64 hex
+        三级路径：Web Crypto（最快）→ Worker 里的纯 JS（不冻主线程）→ 同步兜底（会冻，但配对不能因此失败）。 */
     async function deriveSessionKey(pin, mac) {
         const passwordBytes = new TextEncoder().encode(String(pin));
         const saltBytes = new TextEncoder().encode(String(mac));
-        if (!subtleAvailable()) {
-            return bytesToHex(pbkdf2Sha256Bytes(passwordBytes, saltBytes, PBKDF2_ITERATIONS, 32));
+        if (subtleAvailable()) {
+            return deriveWithSubtle(passwordBytes, saltBytes);
         }
+        if (typeof global.Worker === 'function') {
+            try {
+                return await deriveInWorker(passwordBytes, saltBytes);
+            } catch (err) {
+                // worker 起不来（旧 WebView / 文件被 CSP 拦）或超时：退回同步算，
+                // 卡几十秒总好过配对直接失败。
+                console.warn('[auth] PBKDF2 worker 不可用，退回同步计算', err);
+            }
+        }
+        return bytesToHex(
+            pureHash().pbkdf2Sha256Bytes(passwordBytes, saltBytes, PBKDF2_ITERATIONS, 32)
+        );
+    }
+
+    async function deriveWithSubtle(passwordBytes, saltBytes) {
         const keyMaterial = await crypto.subtle.importKey('raw', passwordBytes, 'PBKDF2', false, [
             'deriveBits',
         ]);
@@ -193,6 +114,58 @@
             256
         );
         return bytesToHex(new Uint8Array(bits));
+    }
+
+    let workerSeq = 0;
+
+    /** 起一个一次性 worker 算完就扔：PBKDF2 只在配对时算一次，留着线程没意义。 */
+    function deriveInWorker(passwordBytes, saltBytes) {
+        return new Promise((resolve, reject) => {
+            let worker;
+            try {
+                // 同源真实文件（CSP worker-src 'self' 不放行 blob:）
+                worker = new Worker('js/pbkdf2-worker.js');
+            } catch (err) {
+                reject(err);
+                return;
+            }
+            workerSeq += 1;
+            const id = workerSeq;
+            let settled = false;
+            let timer = null;
+
+            function finish(fn, value) {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                try {
+                    worker.terminate();
+                } catch (err) {
+                    /* 忽略 */
+                }
+                fn(value);
+            }
+
+            timer = setTimeout(() => {
+                finish(reject, new Error('PBKDF2 计算超时'));
+            }, WORKER_TIMEOUT_MS);
+
+            worker.onmessage = (event) => {
+                const data = event.data || {};
+                if (data.id !== id) return;
+                if (data.error) finish(reject, new Error(data.error));
+                else finish(resolve, data.hex);
+            };
+            worker.onerror = () => finish(reject, new Error('PBKDF2 线程异常'));
+
+            worker.postMessage({
+                id,
+                password: passwordBytes,
+                salt: saltBytes,
+                iterations: PBKDF2_ITERATIONS,
+                keyLength: 32,
+            });
+        });
     }
 
     function generateDeviceId() {
@@ -300,7 +273,7 @@
             // 10 万次 PBKDF2：手机上约 1–3 秒，纯 JS 兜底时更久，所以状态提示先刷出来。
             const sessionKey = await deriveSessionKey(pin, serverMac);
             const deviceId = generateDeviceId();
-            const deviceName = name || '我的手机';
+            const deviceName = name || HD.deviceNameSync();
             const payload = { device_id: deviceId, device_name: deviceName };
             const ts = Date.now();
             const frameNonce = randomNonce(8);
@@ -319,12 +292,15 @@
                 const reason = (reply.payload || {}).reason || 'unknown';
                 throw new Error(reason === 'hmac_fail' ? '口令不对，或者已经过期' : reasonText(reason));
             }
+            const replyPayload = reply.payload || {};
             return {
                 id: deviceId,
-                name: deviceName,
+                // 标题栏要的是这台电脑的名字，PAIR_OK 带回来的 device_name 才是它；
+                // deviceName 是手机自报的名字，只用于电脑端弹窗。
+                name: replyPayload.device_name || 'HanDeck 电脑',
                 ip: address,
                 sessionKey,
-                version: (reply.payload || {}).server_version || null,
+                version: replyPayload.server_version || null,
             };
         } finally {
             try {
@@ -343,10 +319,11 @@
         try {
             await waitFrame((f) => f.event === 'AUTH_CHALLENGE');
             const deviceId = generateDeviceId();
-            const name = parsed.name;
+            // 上报的是手机自己的名字；parsed.name 是二维码里带的那台电脑的名字。
+            const ownName = HD.deviceNameSync();
             const payload = {
                 device_id: deviceId,
-                device_name: name,
+                device_name: ownName,
             };
             const ts = Date.now();
             const frameNonce = randomNonce(8);
@@ -363,12 +340,14 @@
             if (reply.event === 'PAIR_FAIL') {
                 throw new Error(reasonText((reply.payload || {}).reason || 'unknown'));
             }
+            const replyPayload = reply.payload || {};
             return {
                 id: deviceId,
-                name: name || parsed.name,
+                // 二维码里的 name 只是兜底，以电脑现场回报的名字为准（改名后仍是最新的）。
+                name: replyPayload.device_name || parsed.name,
                 ip: address,
                 sessionKey: parsed.key,
-                version: (reply.payload || {}).server_version || null,
+                version: replyPayload.server_version || null,
             };
         } finally {
             try {

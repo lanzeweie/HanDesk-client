@@ -155,18 +155,34 @@ html, body {
     }
 }
 
-/* 小米澎湃 OS / iOS 控制中心粗壮型滑动胶囊 */
-.pill-slider-track {
+/* 音量 / 亮度一体卡：整张卡片就是滑动面，左侧填充层随手指长出来 */
+[data-slider] {
     position: relative;
     overflow: hidden;
     touch-action: none;
-    cursor: pointer;
+    cursor: ew-resize;
 }
-.pill-slider-fill {
+.smooth-fill {
     transition: width 0.1s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.pill-slider-track.dragging .pill-slider-fill {
+[data-slider].dragging .smooth-fill {
     transition: none;
+}
+
+/* 执行回执日志：等宽、保留换行、能选中复制（全局是 user-select:none） */
+.receipt-log {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.6;
+    color: #191B1F;
+    white-space: pre-wrap;
+    word-break: break-word;
+    -webkit-user-select: text;
+    user-select: text;
+}
+.receipt-log .err {
+    color: #E5484D;
 }
 
 /* Bento 卡片内嵌现代滑块 */
