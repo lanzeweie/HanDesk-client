@@ -298,6 +298,12 @@
         if (openRunId === session.runId) appendChunk(payload.stream, payload.text);
     }
 
+    /** 超时有两种：久无输出（多半卡在等输入）与跑满总时长（它真的慢）。
+        说清楚是哪一种，用户才知道该改命令还是该再等一会儿。 */
+    function stoppedText(payload) {
+        return payload.stopped === 'idle' ? '长时间没有输出，已停掉' : '跑满时长上限，已停掉';
+    }
+
     function handleReceipt(hostId, payload) {
         const actionId = payload.action_id;
         lastReceiptAt.set(actionId, Date.now());
@@ -334,7 +340,7 @@
                 status === 'ok'
                     ? '已完成'
                     : status === 'timeout'
-                    ? '超时被结束'
+                    ? stoppedText(payload)
                     : status === 'cancelled'
                     ? '已强制结束'
                     : '执行失败'
@@ -348,7 +354,7 @@
         if (HD.ui.toast && !showingThisRun) {
             const title = payload.title || '指令';
             if (status === 'ok') HD.ui.toast.show(`「${title}」执行完成`, 'success');
-            else if (status === 'timeout') HD.ui.toast.show(`「${title}」超时被结束`, 'warn');
+            else if (status === 'timeout') HD.ui.toast.show(`「${title}」${stoppedText(payload)}`, 'warn');
             else if (status === 'cancelled') HD.ui.toast.show(`「${title}」已强制结束`, 'info');
             else HD.ui.toast.show(`「${title}」执行失败`, 'warn');
         }
