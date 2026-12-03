@@ -232,8 +232,9 @@ input[type="range"].mi-range::-webkit-slider-thumb {
     height: 22px;
     border-radius: 50%;
     background: rgb(var(--mi-card));
-    border: 2.5px solid rgb(var(--mi-blue));
-    box-shadow: 0 2px 8px rgba(13, 132, 255, 0.28);
+    /* 卡片带自定义色时跟着走；没有 --tone-rgb 的场合仍是蓝 */
+    border: 2.5px solid rgb(var(--tone-rgb, var(--mi-blue)));
+    box-shadow: 0 2px 8px rgb(var(--tone-rgb, var(--mi-blue)) / 0.28);
     cursor: pointer;
     transition: transform 0.12s ease;
 }
@@ -527,4 +528,30 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
    底色由 #boot-splash 的 var(--mi-bg) 决定，同一张图两种主题共用。 */
 [data-theme="dark"] #boot-splash img {
     filter: brightness(1.35) saturate(1.05);
+}
+
+/* 卡片配色：accent 可以是四个预设名或任意 #rrggbb。
+   JS 只往卡片根写 --tone-rgb（"r g b" 三元组），深浅色和透明度都在这里收口，
+   换主题不用重渲染卡片。 */
+.mi-tone-soft {
+    background: rgb(var(--tone-rgb) / 0.1);
+    color: rgb(var(--tone-rgb));
+}
+.mi-tone-wash {
+    background: rgb(var(--tone-rgb) / 0.1);
+}
+.mi-tone-solid {
+    background: rgb(var(--tone-rgb));
+    color: #ffffff;
+}
+.mi-tone-line {
+    border-color: rgb(var(--tone-rgb) / 0.3);
+}
+.mi-tone-fg {
+    color: rgb(var(--tone-rgb));
+}
+/* 深色卡片本身是深灰，10% 铺底几乎看不出来，提到 22% */
+[data-theme="dark"] .mi-tone-soft,
+[data-theme="dark"] .mi-tone-wash {
+    background: rgb(var(--tone-rgb) / 0.22);
 }

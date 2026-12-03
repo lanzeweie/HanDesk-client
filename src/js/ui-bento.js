@@ -10,12 +10,35 @@
         return HD.i18n ? HD.i18n.t(text, vars) : text;
     }
 
-    const ACCENT_CLASS = {
-        blue: 'bg-miBlueSoft text-miBlue',
-        orange: 'bg-miOrangeSoft text-miOrange',
-        green: 'bg-miGreenSoft text-miGreen',
-        red: 'bg-miRedSoft text-miRed',
+    // accent 可以是四个预设名，也可以是 #rrggbb（编辑器里就能挑任意色）。
+    // 统一折算成 --tone-rgb，配色交给 styles.css 的 .mi-tone-* 处理。
+    const ACCENT_HEX = {
+        blue: '#0d84ff',
+        orange: '#ff6900',
+        green: '#00b578',
+        red: '#ff3b30',
     };
+    const HEX_ACCENT_RE = /^#[0-9a-f]{6}$/;
+
+    function accentHex(item) {
+        const value = String(item.accent || '').toLowerCase();
+        if (HEX_ACCENT_RE.test(value)) return value;
+        return ACCENT_HEX[value] || ACCENT_HEX.blue;
+    }
+
+    function accentRgb(item) {
+        const hex = accentHex(item).slice(1);
+        return [
+            parseInt(hex.slice(0, 2), 16),
+            parseInt(hex.slice(2, 4), 16),
+            parseInt(hex.slice(4, 6), 16),
+        ].join(' ');
+    }
+
+    /** 卡片根上挂 --tone-rgb，卡内元素用 .mi-tone-* 取色。 */
+    function toneStyle(item) {
+        return '--tone-rgb:' + accentRgb(item);
+    }
 
     let pendingConfirm = null;
 
@@ -55,11 +78,10 @@
                 // 按压反馈只能用 active，不能用 hover：触屏上 :hover 会粘在这张卡上，
                 // 点完颜色一直不褪，直到去点别的地方（这就是「点一下就走」的卡变灰不恢复）。
                 card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] active:bg-miMute transition select-none`;
+                card.setAttribute('style', toneStyle(item));
                 card.innerHTML = `
                     <div class="flex items-start justify-between gap-2">
-                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center ${
-                            ACCENT_CLASS[item.accent] || ACCENT_CLASS.blue
-                        }">
+                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center mi-tone-soft">
                             <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
@@ -86,19 +108,20 @@
                 const isOn = !!item.value;
                 card.className = `${span} rounded-[22px] p-4 border transition cursor-pointer active:scale-[0.97] flex flex-col justify-between gap-3.5 select-none shadow-mi-card ${
                     isOn
-                        ? 'bg-miBlueSoft border-miBlue/30'
+                        ? 'mi-tone-wash mi-tone-line'
                         : 'bg-miCard border-miBorder/80'
                 }`;
+                card.setAttribute('style', toneStyle(item));
                 card.innerHTML = `
                     <div class="flex items-center justify-between">
                         <div class="w-10 h-10 rounded-2xl flex items-center justify-center transition ${
-                            isOn ? 'bg-miBlue text-white shadow-sm shadow-blue-500/25' : 'bg-miFill text-miTextSub'
+                            isOn ? 'mi-tone-solid shadow-sm' : 'bg-miFill text-miTextSub'
                         }">
                             <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <div class="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                                isOn ? 'bg-miBlue justify-end' : 'bg-miMute justify-start'
+                                isOn ? 'mi-tone-solid justify-end' : 'bg-miMute justify-start'
                             }">
                                 <div class="w-5 h-5 rounded-full bg-miCard shadow-sm"></div>
                             </div>
@@ -107,7 +130,7 @@
                     <div>
                         <div class="text-[13px] font-semibold text-miTextMain" data-role="title"></div>
                         <div class="text-[11px] mt-0.5 truncate ${
-                            isOn ? 'text-miBlue font-medium' : 'text-miTextSub'
+                            isOn ? 'mi-tone-fg font-medium' : 'text-miTextSub'
                         }" data-role="subtitle"></div>
                     </div>
                 `;
@@ -117,10 +140,11 @@
                 card.addEventListener('click', () => triggerToggle(item));
             } else if (item.type === 'slider') {
                 card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col gap-3 select-none`;
+                card.setAttribute('style', toneStyle(item));
                 card.innerHTML = `
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-10 h-10 rounded-2xl bg-miBlueSoft text-miBlue flex items-center justify-center shrink-0">
+                            <div class="w-10 h-10 rounded-2xl mi-tone-soft flex items-center justify-center shrink-0">
                                 <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
                             </div>
                             <div class="min-w-0">
@@ -128,7 +152,7 @@
                                 <div class="text-[11px] text-miTextSub mt-0.5 truncate" data-role="subtitle"></div>
                             </div>
                         </div>
-                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-miBlueSoft text-miBlue tabular-nums" data-role="value"></span>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full mi-tone-soft tabular-nums" data-role="value"></span>
                     </div>
                     <input type="range" class="mi-range" data-role="range">
                 `;
