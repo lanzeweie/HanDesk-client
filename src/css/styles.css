@@ -532,26 +532,26 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
 
 /* 卡片配色：accent 可以是四个预设名或任意 #rrggbb。
    JS 只往卡片根写 --tone-rgb（"r g b" 三元组），深浅色和透明度都在这里收口，
-   换主题不用重渲染卡片。 */
+   换主题不用重渲染卡片。没拿到变量时退回主题蓝，至少不是「什么都没有」。 */
 .mi-tone-soft {
-    background: rgb(var(--tone-rgb) / 0.1);
-    color: rgb(var(--tone-rgb));
+    background: rgb(var(--tone-rgb, 13 132 255) / 0.1);
+    color: rgb(var(--tone-rgb, 13 132 255));
 }
 .mi-tone-wash {
-    background: rgb(var(--tone-rgb) / 0.1);
+    background: rgb(var(--tone-rgb, 13 132 255) / 0.1);
 }
 .mi-tone-solid {
-    background: rgb(var(--tone-rgb));
+    background: rgb(var(--tone-rgb, 13 132 255));
     color: #ffffff;
 }
 .mi-tone-line {
-    border-color: rgb(var(--tone-rgb) / 0.3);
+    border-color: rgb(var(--tone-rgb, 13 132 255) / 0.3);
 }
 .mi-tone-fg {
-    color: rgb(var(--tone-rgb));
+    color: rgb(var(--tone-rgb, 13 132 255));
 }
 /* 深色卡片本身是深灰，10% 铺底几乎看不出来，提到 22% */
 [data-theme="dark"] .mi-tone-soft,
 [data-theme="dark"] .mi-tone-wash {
-    background: rgb(var(--tone-rgb) / 0.22);
+    background: rgb(var(--tone-rgb, 13 132 255) / 0.22);
 }
