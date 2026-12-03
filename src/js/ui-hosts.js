@@ -13,6 +13,11 @@
     // 长按多久算「要管理这台设备」而不是「切过去」。
     const LONG_PRESS_MS = 550;
     const MOVE_TOLERANCE_PX = 10;
+    // 掉线满 5 秒才弹卡片：Wi-Fi 抖一下不该闪一张「当前设备未连接」出来。
+    // 卡片出来后一直留着，连不连由用户点「立即连接」，客户端不再自己重试。
+    const OFFLINE_PROMPT_MS = 5000;
+
+    let offlinePromptTimer = null;
 
     function render() {
         const container = document.getElementById('host-switcher-bar');
@@ -200,6 +205,23 @@
         }
     }
 
+    /** 掉线满 5 秒才弹；没满就排一次到点重画，不靠心跳/定时轮询。 */
+    function scheduleOfflinePrompt(host) {
+        if (offlinePromptTimer) {
+            clearTimeout(offlinePromptTimer);
+            offlinePromptTimer = null;
+        }
+        if (!host || host.online || host.needsRepair) return;
+        const since = Number(host.offlineAt) || 0;
+        if (!since) return;
+        const left = OFFLINE_PROMPT_MS - (Date.now() - since);
+        if (left <= 0) return;
+        offlinePromptTimer = setTimeout(() => {
+            offlinePromptTimer = null;
+            syncHeader();
+        }, left);
+    }
+
     function syncHeader() {
         const host = HD.state.getActiveHost();
         const title = document.getElementById('header-title');
@@ -207,18 +229,26 @@
         if (title) title.textContent = host ? `HanDeck · ${host.name}` : 'HanDeck';
         syncVersions(host);
         if (!host) {
+            scheduleOfflinePrompt(null);
             if (offlineBanner) offlineBanner.classList.add('hidden');
             return;
         }
-        if (offlineBanner) {
-            if (host.online) {
-                offlineBanner.classList.add('hidden');
-            } else {
-                offlineBanner.classList.remove('hidden');
-                const label = document.getElementById('offline-host-ip');
-                if (label) label.textContent = t('点右侧重新连接');
-            }
+        if (!offlineBanner) return;
+
+        // 待重配不是「掉线」：它要用户去电脑上重新配对，不该等 5 秒才提示。
+        const needsRepair = !host.online && !!host.needsRepair;
+        const since = Number(host.offlineAt) || 0;
+        const stale =
+            !host.online && !needsRepair && since > 0 && Date.now() - since >= OFFLINE_PROMPT_MS;
+
+        if (host.online || (!needsRepair && !stale)) {
+            offlineBanner.classList.add('hidden');
+        } else {
+            offlineBanner.classList.remove('hidden');
+            const label = document.getElementById('offline-host-ip');
+            if (label) label.textContent = t('点右侧重新连接');
         }
+        scheduleOfflinePrompt(host);
     }
 
     HD.ui.hosts = { render, selectHost, syncAll, syncHeader };

@@ -52,7 +52,9 @@
 
             if (item.type === 'button') {
                 const isRunning = !!(HD.ui.receipt && HD.ui.receipt.isRunning(item.action_id));
-                card.className = `${span} bg-miCard hover:bg-miHover rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] transition select-none`;
+                // 按压反馈只能用 active，不能用 hover：触屏上 :hover 会粘在这张卡上，
+                // 点完颜色一直不褪，直到去点别的地方（这就是「点一下就走」的卡变灰不恢复）。
+                card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] active:bg-miMute transition select-none`;
                 card.innerHTML = `
                     <div class="flex items-start justify-between gap-2">
                         <div class="w-10 h-10 rounded-2xl flex items-center justify-center ${

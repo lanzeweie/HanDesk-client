@@ -113,7 +113,15 @@
     // ------------------------------------------------------------------ #
 
     const debug = (function () {
+        // 默认关：日志面板是给开发者排查连接问题时临时开的，关着时连 DOM 都不该往里写。
+        let enabled = false;
+
+        function setEnabled(flag) {
+            enabled = !!flag;
+        }
+
         function append(direction, payload) {
+            if (!enabled) return;
             const list = document.getElementById('ws-log-list');
             if (!list) return;
             const isTx = direction === 'TX';
@@ -153,7 +161,7 @@
             if (list) list.innerHTML = '';
         }
 
-        return { append, toggle, clear };
+        return { append, toggle, clear, setEnabled };
     })();
 
     HD.ui.debug = debug;
@@ -666,6 +674,10 @@
             keepAwake(document.visibilityState === 'visible');
             HD.pool.handleVisibility();
         });
+        // 有些 WebView 从后台回来只派发 pageshow、不派发 visibilitychange；
+        // 网络刚恢复也要立刻探一次，不然得干等一个心跳周期。
+        window.addEventListener('pageshow', () => HD.pool.handleVisibility());
+        window.addEventListener('online', () => HD.pool.probeAll());
         if (global.lucide) global.lucide.createIcons();
 
         // 主界面已经装配好，收掉开屏。

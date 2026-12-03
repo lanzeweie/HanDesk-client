@@ -22,13 +22,18 @@
         // 顶栏 / 标签页 / 离线条
         // ------------------------------------------------------------------ //
         '关于与外观': 'About & Appearance',
-        '查看加密通信报文': 'Encrypted traffic',
+        '查看加密通信报文日志': 'Encrypted traffic log',
         '添加设备': 'Add computer',
         '内置命令': 'Built-in',
         '自定指令': 'Custom',
         '当前设备未连接': 'Not connected',
         '点右侧重新连接': 'Tap Reconnect',
         '立即连接': 'Reconnect',
+        '连不上「{name}」，确认电脑端在运行':
+            'Can’t reach “{name}” — make sure it’s running',
+        '提供给开发者进行日志排查，非必要不需要打开':
+            'Developer log for troubleshooting — only turn it on when needed',
+        '显示实时加密通信报文日志': 'Show live encrypted traffic log',
 
         // ------------------------------------------------------------------ //
         // 音量 / 亮度
@@ -48,7 +53,7 @@
         '快捷键': 'Shortcuts',
         '禁用': 'Disable',
         '启用': 'Enable',
-        '临时禁用触摸板手势': 'Disable gestures',
+        '禁用触摸板手势': 'Disable gestures',
         '启用触摸板手势': 'Enable gestures',
         '放大操作区': 'Expand',
         '收起操作区': 'Collapse',
@@ -59,7 +64,7 @@
         '长按拖拽框选 · 双击后滑动锁定拖拽': 'Long-press to drag · Double-tap then slide to lock drag',
         '拖拽中 · 移动手指框选': 'Dragging · move to select',
         '拖拽锁定 · 再轻点一次放下': 'Drag locked · tap once to drop',
-        '触摸板已临时禁用': 'Trackpad disabled',
+        '触摸板已禁用': 'Trackpad disabled',
         '触摸板已恢复': 'Trackpad back on',
         '手势已停用，页面恢复原生滚动': 'Gestures off — the page scrolls normally',
         '下滑查看更多快捷键': 'Scroll for more shortcuts',
@@ -270,7 +275,7 @@
         // ------------------------------------------------------------------ //
         // 报文抽屉
         // ------------------------------------------------------------------ //
-        '实时加密通信报文': 'Live encrypted traffic',
+        '实时加密通信报文日志': 'Live encrypted traffic log',
         '清空': 'Clear',
         '发送指令 (TX)': 'Send (TX)',
         '收到回执 (RX)': 'Receive (RX)',

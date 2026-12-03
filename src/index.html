@@ -95,7 +95,7 @@
             </h1>
 
             <div class="flex items-center gap-1.5">
-                <button id="btn-open-debug" title="查看加密通信报文" data-i18n-title class="w-8 h-8 rounded-full bg-miCard hover:bg-miHover border border-miBorder shadow-sm text-miTextSub hover:text-miTextMain active:scale-95 transition flex items-center justify-center relative">
+                <button id="btn-open-debug" title="查看加密通信报文日志" data-i18n-title class="hidden w-8 h-8 rounded-full bg-miCard hover:bg-miHover border border-miBorder shadow-sm text-miTextSub hover:text-miTextMain active:scale-95 transition flex items-center justify-center relative">
                     <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i>
                     <span id="ws-packet-badge" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-miGreen transition-transform"></span>
                 </button>
@@ -235,7 +235,7 @@
                                 <span id="pad-status-dot" class="w-1.5 h-1.5 rounded-full bg-miBlue shrink-0"></span>
                                 <span id="pad-mode-label" class="text-[11px] font-medium text-miTextSub truncate" data-i18n>触摸板</span>
                             </div>
-                            <button id="btn-toggle-pad" type="button" title="临时禁用触摸板手势" data-i18n-title
+                            <button id="btn-toggle-pad" type="button" title="禁用触摸板手势" data-i18n-title
                                 class="h-8 px-2.5 rounded-full bg-miCard/90 hover:bg-miCard border border-miBorder shadow-sm text-[11px] font-medium text-miTextMain active:scale-95 transition flex items-center gap-1 shrink-0">
                                 <i data-lucide="power" id="icon-pad-power" class="w-3.5 h-3.5"></i>
                                 <span id="text-pad-power" data-i18n>禁用</span>
@@ -500,7 +500,7 @@
             <div class="px-5 py-3.5 border-b border-miBorder flex items-center justify-between bg-miCard">
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-miGreen mi-dot-pulse"></span>
-                    <span class="text-xs font-bold text-miTextMain" data-i18n>实时加密通信报文</span>
+                    <span class="text-xs font-bold text-miTextMain" data-i18n>实时加密通信报文日志</span>
                     <span class="text-[10px] px-2 py-0.5 rounded-full bg-miFill text-miTextSub font-medium">HMAC-SHA256</span>
                 </div>
                 <div class="flex items-center gap-2">
@@ -594,6 +594,19 @@
                     <button type="button" data-lang="system" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition" data-i18n>跟随系统</button>
                     <button type="button" data-lang="zh" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition" data-i18n>中文</button>
                     <button type="button" data-lang="en" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition">English</button>
+                </div>
+            </div>
+
+            <div class="rounded-2xl border border-miBorder bg-miFillSoft px-3.5">
+                <div class="flex items-center justify-between gap-3 py-3">
+                    <div class="min-w-0">
+                        <div class="text-[12px] font-medium text-miTextMain" data-i18n>实时加密通信报文日志</div>
+                        <div class="text-[11px] text-miTextSub mt-0.5" data-i18n>提供给开发者进行日志排查，非必要不需要打开</div>
+                    </div>
+                    <button id="btn-toggle-debug" type="button" role="switch" aria-checked="false" title="显示实时加密通信报文日志" data-i18n-title
+                        class="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 bg-miMute justify-start">
+                        <span class="w-5 h-5 rounded-full bg-miCard shadow-sm"></span>
+                    </button>
                 </div>
             </div>
 

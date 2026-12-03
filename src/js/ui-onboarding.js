@@ -108,9 +108,11 @@
                 x = Math.max(x, addRect.right + 10);
             }
             // 右上角还有调试按钮：宽度收到它左边，别盖住那颗图标。
+            // 按钮在「关于」里被关掉时不占位——display:none 的 rect 全是 0，
+            // 拿它减宽度会把气泡压成最小宽度。
             const debug = el('btn-open-debug');
             const debugRect = debug ? debug.getBoundingClientRect() : null;
-            if (debugRect) width = Math.min(width, debugRect.left - 8 - x);
+            if (debugRect && debugRect.width > 0) width = Math.min(width, debugRect.left - 8 - x);
             width = Math.max(MIN_BUBBLE_W, Math.min(width, box.right - EDGE - x));
         }
 

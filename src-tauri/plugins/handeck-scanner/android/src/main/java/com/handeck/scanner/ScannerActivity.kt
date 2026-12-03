@@ -56,9 +56,6 @@ class ScannerActivity : AppCompatActivity() {
 
         private const val REQUEST_CAMERA = 41
 
-        /** 全分辨率每帧都解一次纯属浪费电，220ms 一帧肉眼已经跟得上。 */
-        private const val DECODE_INTERVAL_MS = 220L
-
         private const val BACKGROUND = "#191B1F"
     }
 
@@ -66,10 +63,14 @@ class ScannerActivity : AppCompatActivity() {
     private lateinit var analysisExecutor: ExecutorService
     private val reader = MultiFormatReader()
 
+    // 每帧都复用同一块缓冲：720p 的 Y 平面是 921KB，20fps 下每帧新建就是每秒 18MB 垃圾，
+    // 一路 GC 下来相机预览会明显发顿，识别反而更慢。
+    private var lumaBuffer = ByteArray(0)
+    private var rotatedBuffer = ByteArray(0)
+    private var rowBuffer = ByteArray(0)
+
     @Volatile
     private var finished = false
-
-    private var lastDecodeAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -225,10 +226,9 @@ class ScannerActivity : AppCompatActivity() {
     private fun analyze(image: ImageProxy) {
         try {
             if (finished) return
-            val now = System.currentTimeMillis()
-            if (now - lastDecodeAt < DECODE_INTERVAL_MS) return
-            lastDecodeAt = now
-
+            // 不再按固定间隔节流：ImageAnalysis 是 KEEP_ONLY_LATEST + 单线程，
+            // 解不过来时 CameraX 自己丢帧。原先 220ms 一帧（≈4.5 次/秒）就是
+            // 「二维码明明在框里，还要举好一会儿」的真正原因。
             val text = decode(image) ?: return
             finished = true
             vibrateOnce()
@@ -289,7 +289,9 @@ class ScannerActivity : AppCompatActivity() {
         val buffer = plane.buffer
         buffer.rewind()
 
-        val data = ByteArray(width * height)
+        val size = width * height
+        if (lumaBuffer.size != size) lumaBuffer = ByteArray(size)
+        val data = lumaBuffer
         val rowStride = plane.rowStride
 
         if (rowStride == width) {
@@ -298,7 +300,8 @@ class ScannerActivity : AppCompatActivity() {
             return data
         }
 
-        val row = ByteArray(rowStride)
+        if (rowBuffer.size != rowStride) rowBuffer = ByteArray(rowStride)
+        val row = rowBuffer
         var offset = 0
         for (y in 0 until height) {
             val available = buffer.remaining()
@@ -317,7 +320,8 @@ class ScannerActivity : AppCompatActivity() {
         val normalized = ((degrees % 360) + 360) % 360
         if (normalized == 0) return Luma(data, width, height)
 
-        val output = ByteArray(data.size)
+        if (rotatedBuffer.size != data.size) rotatedBuffer = ByteArray(data.size)
+        val output = rotatedBuffer
 
         if (normalized == 180) {
             for (index in data.indices) {

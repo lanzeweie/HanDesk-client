@@ -1,4 +1,5 @@
-/* 连接池：每条主机一条 WebSocket，负责鉴权握手、心跳、指数退避重连。 */
+/* 连接池：每条主机一条 WebSocket，负责鉴权握手与心跳。
+   断线不自动重连：掉线后由界面弹出「当前设备未连接」，什么时候再连由用户点。 */
 (function (global) {
     'use strict';
 
@@ -9,18 +10,20 @@
         return HD.i18n ? HD.i18n.t(text, vars) : text;
     }
 
-    const PING_INTERVAL_MS = 15000;
-    const PONG_TIMEOUT_MS = 5000;
+    // 掉线要在 5 秒内被发现：2 秒一枪 PING、1.2 秒不回算丢、连续丢两次 ≈ 4 秒判定。
+    // 局域网里一次 PING 只有几十字节，2 秒一次的代价远小于「界面假装在线」。
+    const PING_INTERVAL_MS = 2000;
+    const PONG_TIMEOUT_MS = 1200;
     const MAX_PONG_MISS = 2;
-    const BACKOFF_BASE_MS = 1000;
-    const BACKOFF_FACTOR = 1.5;
-    const BACKOFF_MAX_MS = 15000;
+    // 建连到鉴权完成的总预算。电脑睡眠/关机时 TCP 连接可能既不成功也不报错，
+    // 没有这个看门狗，用户点完「立即连接」就只能对着转圈干等。
+    const CONNECT_TIMEOUT_MS = 6000;
     const AUTH_HMAC_MISMATCH = 1002;
     const DEVICE_NOT_PAIRED = 1003;
     const DEVICE_REVOKED = 1004;
 
     const sockets = new Map(); // hostId -> WebSocket
-    const sessions = new Map(); // hostId -> { pingTimer, missCount, manualClose }
+    const sessions = new Map(); // hostId -> 每条主机的连接会话（见下方 session()）
 
     function getSocket(hostId) {
         return sockets.get(hostId) || null;
@@ -28,20 +31,39 @@
 
     function session(hostId) {
         if (!sessions.has(hostId)) {
-            sessions.set(hostId, { pingTimer: null, missCount: 0, manualClose: false, retryTimer: null });
+            sessions.set(hostId, {
+                pingTimer: null,
+                missCount: 0,
+                connectTimer: null,
+                // 最后一次收到帧的时刻：这是「这台电脑还活着」唯一可信的证据。
+                // 掉线时刻按它算，不能按「发现掉线」的时刻算。
+                lastSeenAt: 0,
+                // 同一时刻只允许一枪心跳在飞，否则两条等待者会抢同一个 PONG。
+                pinging: false,
+                // 这一次是用户自己点的「立即连接」：失败要当场告诉他，不能静默。
+                manualAttempt: false,
+            });
         }
         return sessions.get(hostId);
+    }
+
+    /** 记一次存活证据。收到任何帧都算，PONG 只是其中最准时的一种。 */
+    function touch(hostId) {
+        session(hostId).lastSeenAt = Date.now();
+    }
+
+    function clearConnectTimer(hostId) {
+        const state = session(hostId);
+        if (state.connectTimer) {
+            clearTimeout(state.connectTimer);
+            state.connectTimer = null;
+        }
     }
 
     function isReady(hostId) {
         const host = HD.state.getHost(hostId);
         const ws = getSocket(hostId);
         return !!(host && host.online && ws && ws.readyState === WebSocket.OPEN);
-    }
-
-    function backoffDelay(attempt) {
-        const base = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * Math.pow(BACKOFF_FACTOR, attempt));
-        return base * (0.8 + 0.4 * Math.random());
     }
 
     function trace(event, data) {
@@ -66,17 +88,12 @@
         }
         if (!host.sessionKey) {
             trace('WS_NO_KEY', { host: host.name });
+            session(host.id).manualAttempt = false;
             HD.state.patchHost(host.id, { online: false, needsRepair: true });
             return;
         }
 
         const state = session(host.id);
-        state.manualClose = false;
-        if (state.retryTimer) {
-            clearTimeout(state.retryTimer);
-            state.retryTimer = null;
-        }
-
         const url = `ws://${host.ip}/ws`;
         let ws;
         try {
@@ -84,12 +101,21 @@
         } catch (err) {
             trace('WS_CREATE_FAILED', { url, message: String((err && err.message) || err) });
             console.warn('[pool] 建立连接失败', err);
-            scheduleReconnect(host);
+            teardown(host, null);
             return;
         }
         trace('WS_CONNECT', { url });
         sockets.set(host.id, ws);
         HD.state.patchHost(host.id, { connectionState: 'connecting' });
+        // 建连 + 鉴权一起看：open 了但拿不到 AUTH_OK 同样是死连接。
+        clearConnectTimer(host.id);
+        state.connectTimer = setTimeout(() => {
+            if (sockets.get(host.id) !== ws) return;
+            if (HD.state.getHost(host.id)?.online) return;
+            trace('WS_CONNECT_TIMEOUT', { url });
+            console.warn('[pool] 建连超时，放弃这条连接', url);
+            teardown(host, ws);
+        }, CONNECT_TIMEOUT_MS);
 
         ws.addEventListener('open', () => {
             trace('WS_OPEN', { url });
@@ -97,6 +123,7 @@
         });
 
         ws.addEventListener('message', (event) => {
+            touch(host.id);
             let frame;
             try {
                 frame = JSON.parse(event.data);
@@ -109,30 +136,7 @@
 
         ws.addEventListener('close', (event) => {
             trace('WS_CLOSED', { code: event.code, reason: event.reason, wasClean: event.wasClean });
-            // 只有「当前这条」socket 的关闭才代表状态真的掉了。被服务端顶替的旧连接
-            // 也会触发 close，若它也删 socket、清心跳、再排重连，就会把新连接一起带走，
-            // 形成「越重连越断」的自激循环（实测每 8~17 秒掉一次）。
-            if (sockets.get(host.id) !== ws) return;
-            stopHeartbeat(host.id);
-            sockets.delete(host.id);
-            const wasOnline = !!HD.state.getHost(host.id)?.online;
-            HD.state.patchHost(host.id, { online: false, connectionState: 'disconnected' });
-            // 断线后状态条不能留着上一次的数字：那些值已经过期了，
-            // 显示成 "--%" 比显示一个假数字诚实。
-            HD.state.patchHostState(host.id, {
-                cpu: null,
-                mem: null,
-                gpu: null,
-                gpu_temp: null,
-                cpu_temp: null,
-            });
-            if (wasOnline && HD.ui && HD.ui.hosts) {
-                HD.ui.hosts.render();
-                HD.ui.hosts.syncHeader();
-            }
-            if (!session(host.id).manualClose && !HD.state.getHost(host.id)?.needsRepair) {
-                scheduleReconnect(host);
-            }
+            teardown(host, ws);
         });
 
         ws.addEventListener('error', () => {
@@ -174,9 +178,12 @@
                 online: true,
                 connectionState: 'ready',
                 needsRepair: false,
+                offlineAt: 0,
                 version: serverVersion,
                 ...(nameChanged ? { name: serverName } : {}),
             });
+            clearConnectTimer(host.id);
+            touch(host.id);
             // 名字和版本号跟着主机一起存，下次打开 App 连上之前也能显示对。
             if (nameChanged || versionChanged) {
                 HD.store.saveHosts(HD.state.get().hosts).catch(() => {});
@@ -186,9 +193,7 @@
                 HD.ui.hosts.syncHeader();
             }
             if (HD.ui && HD.ui.sliders) HD.ui.sliders.syncFromState();
-            // 真的连上了就把退避计数器清零：只在 scheduleReconnect 里自增的话，
-            // 断过几次网之后退避就固化在 15 秒，之后每次重连都白等这么久。
-            session(host.id).retryAttempt = 0;
+            session(host.id).manualAttempt = false;
             startHeartbeat(host.id);
             // 就绪后拉一次完整状态与指令列表
             HD.protocol
@@ -208,7 +213,6 @@
             const code = frame.code;
             if (code === DEVICE_NOT_PAIRED || code === DEVICE_REVOKED) {
                 HD.state.patchHost(host.id, { online: false, needsRepair: true, connectionState: 'disconnected' });
-                session(host.id).manualClose = true;
                 if (HD.ui && HD.ui.toast) {
                     HD.ui.toast.show(t('这台电脑已解除授权，请重新配对'), 'warn');
                 }
@@ -217,7 +221,6 @@
             }
             if (code === AUTH_HMAC_MISMATCH) {
                 HD.state.patchHost(host.id, { online: false, needsRepair: true });
-                session(host.id).manualClose = true;
                 if (HD.ui && HD.ui.toast) HD.ui.toast.show(t('鉴权失败，会话密钥不一致，请重新配对'), 'warn');
                 return;
             }
@@ -225,10 +228,17 @@
         }
 
         if (type === 'SERVER_CLOSING') {
-            session(host.id).manualClose = true;
-            HD.state.patchHost(host.id, { online: false, connectionState: 'disconnected' });
+            // 电脑端托盘退出了：标离线，提示用户，等他手动再连。
+            HD.state.patchHost(host.id, {
+                online: false,
+                connectionState: 'disconnected',
+                offlineAt: session(host.id).lastSeenAt || Date.now(),
+            });
             if (HD.ui && HD.ui.toast) HD.ui.toast.show(t('电脑端已下线'), 'warn');
-            if (HD.ui && HD.ui.hosts) HD.ui.hosts.render();
+            if (HD.ui && HD.ui.hosts) {
+                HD.ui.hosts.render();
+                HD.ui.hosts.syncHeader();
+            }
             return;
         }
 
@@ -245,32 +255,44 @@
         stopHeartbeat(hostId);
         const state = session(hostId);
         state.missCount = 0;
-        state.pingTimer = setInterval(async () => {
-            const host = HD.state.getHost(hostId);
-            if (!host || !host.online) return;
-            try {
-                const pong = HD.protocol.waitFor(
-                    hostId,
-                    (f) => f.event === 'PONG',
-                    PONG_TIMEOUT_MS
-                );
-                await HD.protocol.sendTo(host, 'PING', { client_ts: Date.now() }, { silent: true });
-                await pong;
-            } catch (err) {
-                state.missCount += 1;
-                if (state.missCount >= MAX_PONG_MISS) {
-                    console.warn('[pool] 心跳连续丢失，主动断开重连', hostId);
-                    const ws = getSocket(hostId);
-                    if (ws) {
-                        try {
-                            ws.close();
-                        } catch (closeErr) {
-                            /* 忽略 */
-                        }
-                    }
-                }
+        state.pingTimer = setInterval(() => pingOnce(hostId), PING_INTERVAL_MS);
+    }
+
+    /**
+     * 打一枪心跳。同一台电脑同时只允许一枪在飞：两条等待者会抢同一个 PONG，
+     * 先到的那条结算，另一条必然超时——白白多算一次丢包。
+     *
+     * `strict` 是给「回到前台立即验活」用的：那一枪是刻意打的，
+     * 没回就当场判死，不用再等下一个心跳周期凑够两次。
+     */
+    async function pingOnce(hostId, strict) {
+        const host = HD.state.getHost(hostId);
+        if (!host) return;
+        const state = session(hostId);
+        if (state.pinging) return;
+        const ws = getSocket(hostId);
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+            teardown(host, ws);
+            return;
+        }
+        state.pinging = true;
+        try {
+            const pong = HD.protocol.waitFor(hostId, (f) => f.event === 'PONG', PONG_TIMEOUT_MS);
+            // 发送失败时这条等待者就没人 await 了，先挂一个空 catch，
+            // 免得超时后变成一条没人处理的拒绝。
+            pong.catch(() => {});
+            await HD.protocol.sendTo(host, 'PING', { client_ts: Date.now() }, { silent: true });
+            await pong;
+            state.missCount = 0;
+        } catch (err) {
+            state.missCount += 1;
+            if (strict || state.missCount >= MAX_PONG_MISS) {
+                console.warn('[pool] 收不到 PONG，判定掉线', hostId);
+                teardown(host, ws);
             }
-        }, PING_INTERVAL_MS);
+        } finally {
+            state.pinging = false;
+        }
     }
 
     function stopHeartbeat(hostId) {
@@ -281,28 +303,71 @@
         }
     }
 
-    function scheduleReconnect(host) {
-        const hostId = host.id;
-        const state = session(hostId);
-        if (state.retryTimer || state.manualClose) return;
-        if (HD.state.getHost(hostId)?.needsRepair) return;
-        const attempt = state.retryAttempt || 0;
-        const delay = backoffDelay(attempt);
-        state.retryAttempt = attempt + 1;
-        HD.state.patchHost(hostId, { connectionState: 'reconnecting' });
-        state.retryTimer = setTimeout(() => {
-            state.retryTimer = null;
-            connect(HD.state.getHost(hostId));
-        }, delay);
+    /**
+     * 一条连接作废：清心跳/看门狗、踢出池子、标离线。
+     * close 事件、心跳丢包、建连超时三个来源都走这里，收尾只有一条路径。
+     *
+     * 这里**不排重连**：断了就是断了，界面弹「当前设备未连接」，
+     * 什么时候再连由用户点「立即连接」——不是每 5 秒自己爬起来试一次。
+     *
+     * 被服务端顶替的旧连接也会触发 close，若它也删 socket、清心跳，
+     * 会把新连接一起带走（实测每 8~17 秒掉一次），所以必须认准「当前这条」。
+     */
+    function teardown(host, ws) {
+        const current = sockets.get(host.id);
+        if (ws && current !== ws) return;
+        const state = session(host.id);
+        clearConnectTimer(host.id);
+        stopHeartbeat(host.id);
+        sockets.delete(host.id);
+        const stale = ws || current;
+        if (stale) {
+            try {
+                stale.close();
+            } catch (err) {
+                /* 已经废了的连接，关不上也无所谓 */
+            }
+        }
+        // 胶囊上的字只在真的换挡时才重画：重试早就停了，这里是每次掉线唯一的一次。
+        const before = HD.state.getHost(host.id) || {};
+        const labelChanged = !!before.online || before.connectionState !== 'disconnected';
+        // 掉线时刻按「最后一次收到帧」算：检测本身要花两三秒，拿发现时刻当起点会让提示晚一拍。
+        // 本来就没连上的机器（例如用户点了「立即连接」又失败）沿用原来的时刻，
+        // 否则每点一次就重新等 5 秒，提示卡片会莫名其妙消失一阵。
+        const offlineAt = before.online
+            ? state.lastSeenAt || Date.now()
+            : Number(before.offlineAt) || Date.now();
+        HD.state.patchHost(host.id, {
+            online: false,
+            connectionState: 'disconnected',
+            offlineAt,
+        });
+        // 断线后状态条不能留着上一次的数字：那些值已经过期了，
+        // 显示成 "--%" 比显示一个假数字诚实。
+        HD.state.patchHostState(host.id, {
+            cpu: null,
+            mem: null,
+            gpu: null,
+            gpu_temp: null,
+            cpu_temp: null,
+        });
+        if (HD.ui && HD.ui.hosts) {
+            if (labelChanged) HD.ui.hosts.render();
+            HD.ui.hosts.syncHeader();
+        }
+        // 用户自己点的连接没连上，要当场说一声；后台检测到的掉线只走提示卡片。
+        if (state.manualAttempt) {
+            state.manualAttempt = false;
+            if (HD.ui && HD.ui.toast) {
+                HD.ui.toast.show(t('连不上「{name}」，确认电脑端在运行', { name: host.name }), 'warn');
+            }
+        }
     }
 
     function disconnect(hostId) {
         const state = session(hostId);
-        state.manualClose = true;
-        if (state.retryTimer) {
-            clearTimeout(state.retryTimer);
-            state.retryTimer = null;
-        }
+        state.manualAttempt = false;
+        clearConnectTimer(hostId);
         stopHeartbeat(hostId);
         const ws = getSocket(hostId);
         if (ws) {
@@ -316,32 +381,40 @@
         HD.state.patchHost(hostId, { online: false, connectionState: 'disconnected' });
     }
 
+    /** 用户点「立即连接」：只连这一次，连不上就停下等人。 */
     function reconnectNow(hostId) {
         const host = HD.state.getHost(hostId);
         if (!host) return;
         const state = session(hostId);
-        state.retryAttempt = 0;
         state.missCount = 0;
-        state.manualClose = false;
-        if (state.retryTimer) {
-            clearTimeout(state.retryTimer);
-            state.retryTimer = null;
-        }
+        state.manualAttempt = true;
         connect(host, { force: true });
     }
 
-    /** App 从后台切回前台：重置退避并立即探测一次。 */
+    /**
+     * 验一次活：只查「自称在线」的机器，不负责重连。
+     * 不能只看 online——TCP 半开时浏览器可能几分钟都不报 close，
+     * 界面上还是绿的，实际早死了。
+     */
+    function probe(hostId) {
+        const host = HD.state.getHost(hostId);
+        if (!host || !host.online) return;
+        const ws = getSocket(hostId);
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+            teardown(host, ws);
+            return;
+        }
+        pingOnce(hostId, true);
+    }
+
+    function probeAll() {
+        for (const host of HD.state.get().hosts) probe(host.id);
+    }
+
+    /** App 从后台切回前台：逐台验一次活，死连接不会继续冒充在线。 */
     function handleVisibility() {
         if (document.visibilityState !== 'visible') return;
-        for (const host of HD.state.get().hosts) {
-            if (host.online) continue;
-            // 待重配的机器没有可用密钥，连多少次都是白打一轮鉴权失败，
-            // 切回前台还要弹一条「请重新配对」来骚扰用户。
-            if (host.needsRepair) continue;
-            const state = session(host.id);
-            state.retryAttempt = 0;
-            reconnectNow(host.id);
-        }
+        probeAll();
     }
 
     function bootstrap() {
@@ -356,6 +429,8 @@
         connect,
         disconnect,
         reconnectNow,
+        probe,
+        probeAll,
         handleVisibility,
         bootstrap,
     };

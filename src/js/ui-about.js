@@ -12,6 +12,7 @@
     const MAIL = 'lanzeweie@foxmail.com';
     const CLOSE_MS = 320; // 跟 #about-sheet 的 transform 过渡对齐
     const DRAG_CLOSE_PX = 90;
+    const DEBUG_KEY = 'handeck_debug_btn';
 
     let closeTimer = null;
 
@@ -37,6 +38,45 @@
     function isOpen() {
         const modal = el('about-modal');
         return !!(modal && modal.classList.contains('is-open'));
+    }
+
+    /** 报文日志默认关闭：它是给开发者排查连不上这类问题时临时开的，平时不该占顶栏，
+       也不该在后台白攒 DOM。 */
+    function debugVisible() {
+        try {
+            return global.localStorage.getItem(DEBUG_KEY) === '1';
+        } catch (err) {
+            return false;
+        }
+    }
+
+    /** 顶栏按钮和抽屉里的开关是同一件事的两面，永远一起改。 */
+    function applyDebugVisible(visible) {
+        const button = el('btn-open-debug');
+        if (button) button.classList.toggle('hidden', !visible);
+        // 关着的时候连记录都要停：只藏入口、DOM 照写，那不叫关闭。
+        if (HD.ui.debug && HD.ui.debug.setEnabled) HD.ui.debug.setEnabled(visible);
+        const sw = el('btn-toggle-debug');
+        if (!sw) return;
+        sw.setAttribute('aria-checked', visible ? 'true' : 'false');
+        sw.classList.toggle('bg-miBlue', visible);
+        sw.classList.toggle('justify-end', visible);
+        sw.classList.toggle('bg-miMute', !visible);
+        sw.classList.toggle('justify-start', !visible);
+    }
+
+    function setDebugVisible(visible) {
+        try {
+            global.localStorage.setItem(DEBUG_KEY, visible ? '1' : '0');
+        } catch (err) {
+            /* 隐私模式下存不住：本次运行内照样生效 */
+        }
+        applyDebugVisible(visible);
+        // 关掉就等于收起了入口：已经摊开的报文面板一起收掉，别留下一个没有入口的面板。
+        if (!visible) {
+            const drawer = el('debug-drawer');
+            if (drawer && !drawer.classList.contains('hidden') && HD.ui.debug) HD.ui.debug.toggle();
+        }
     }
 
     /** 三态高亮。ui-theme 每次 apply 都会叫一次，界面和存储不会各说各话。 */
@@ -212,6 +252,16 @@
         }
         // 语言一换，整个界面都要重画；这里只负责把三态高亮对上。
         if (HD.i18n) HD.i18n.onChange(syncLang);
+
+        const debugSwitch = el('btn-toggle-debug');
+        if (debugSwitch) {
+            debugSwitch.addEventListener('click', () => {
+                if (HD.haptic) HD.haptic(10);
+                setDebugVisible(!debugVisible());
+            });
+        }
+        // 上次关掉了就一进页面就收起来，不用等用户开抽屉。
+        applyDebugVisible(debugVisible());
 
         const mailButton = el('btn-copy-mail');
         if (mailButton) mailButton.addEventListener('click', copyMail);

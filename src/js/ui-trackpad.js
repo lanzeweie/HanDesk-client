@@ -29,8 +29,10 @@
     const DEFAULT_SUB_HINT = '长按拖拽框选 · 双击后滑动锁定拖拽';
     const PRESS_HINT = '拖拽中 · 移动手指框选';
     const LOCK_HINT = '拖拽锁定 · 再轻点一次放下';
-    const DISABLED_HINT = '触摸板已临时禁用';
+    const DISABLED_HINT = '触摸板已禁用';
     const DISABLED_SUB_HINT = '手势已停用，页面恢复原生滚动';
+
+    const DISABLED_KEY = 'handeck_pad_disabled';
 
     let refs = null;
     const pointers = new Map();
@@ -38,8 +40,9 @@
     let lockSource = null;
     let longPressTimer = null;
     let lastTapAt = 0;
-    // 临时禁用只存在于本次运行：App 重启后触摸板照常可用。
-    let disabled = false;
+    // 禁用要跨启动保留：关掉通常是一段时间都不需要它，而不是「这一会儿不想动」。
+    // 只存内存的话，重开 App 又自己活了，等于每次都得重新关一遍。
+    let disabled = loadDisabled();
 
     const moveBuffer = { x: 0, y: 0 };
     let moveTimer = null;
@@ -341,8 +344,24 @@
     }
 
     // ------------------------------------------------------------------ #
-    // 临时禁用
+    // 禁用 / 启用（跨启动保留）
     // ------------------------------------------------------------------ #
+
+    function loadDisabled() {
+        try {
+            return global.localStorage.getItem(DISABLED_KEY) === '1';
+        } catch (err) {
+            return false;
+        }
+    }
+
+    function saveDisabled(flag) {
+        try {
+            global.localStorage.setItem(DISABLED_KEY, flag ? '1' : '0');
+        } catch (err) {
+            /* 隐私模式下存不住：本次运行内照样生效 */
+        }
+    }
 
     function applyDisabled() {
         if (!refs) return;
@@ -353,7 +372,7 @@
         if (refs.powerText) refs.powerText.textContent = t(disabled ? '启用' : '禁用');
         if (refs.powerButton) {
             refs.powerButton.classList.toggle('is-pad-off', disabled);
-            refs.powerButton.title = t(disabled ? '启用触摸板手势' : '临时禁用触摸板手势');
+            refs.powerButton.title = t(disabled ? '启用触摸板手势' : '禁用触摸板手势');
         }
     }
 
@@ -361,6 +380,7 @@
         const next = !!flag;
         if (disabled === next) return;
         disabled = next;
+        saveDisabled(next);
         // 先收掉可能按住的手势，再切提示，免得左键停在按下状态。
         releaseAll();
         applyDisabled();
@@ -370,7 +390,7 @@
     function toggleDisabled() {
         setDisabled(!disabled);
         if (HD.ui.toast) {
-            HD.ui.toast.show(t(disabled ? '触摸板已临时禁用' : '触摸板已恢复'), 'info');
+            HD.ui.toast.show(t(disabled ? '触摸板已禁用' : '触摸板已恢复'), 'info');
         }
     }
 
@@ -399,6 +419,8 @@
         };
 
         if (refs.powerButton) refs.powerButton.addEventListener('click', toggleDisabled);
+        // 上次关掉的状态要落到界面上：按钮文字、提示、卡面底色一起对齐。
+        applyDisabled();
         // 换语言时 i18n.apply() 会按静态原文把「禁用/启用」和副提示刷回去；刷完按真实
         // 状态再写一遍，否则按钮写着「禁用」、内部却是没反应的禁用态。
         if (HD.i18n) HD.i18n.onChange(() => applyDisabled());
