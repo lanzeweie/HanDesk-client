@@ -18,11 +18,11 @@
     const FAIL_SUPPRESS_MS = 5000;
 
     const STATUS_PILL = {
-        running: 'bg-blue-50 text-miBlue',
-        ok: 'bg-emerald-50 text-miGreen',
-        failed: 'bg-red-50 text-red-500',
-        timeout: 'bg-orange-50 text-miOrange',
-        cancelled: 'bg-slate-100 text-miTextSub',
+        running: 'bg-miBlueSoft text-miBlue',
+        ok: 'bg-miGreenSoft text-miGreen',
+        failed: 'bg-miRedSoft text-miRed',
+        timeout: 'bg-miOrangeSoft text-miOrange',
+        cancelled: 'bg-miMute text-miTextSub',
     };
     const STATUS_TEXT = {
         running: '运行中',
@@ -35,9 +35,9 @@
     // 「强制结束」并进标题行的小胶囊，三种样子：待命 / 二次确认 / 已发出等回执
     const KILL_BASE =
         'h-5 px-2 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 shrink-0 border transition active:scale-95';
-    const KILL_IDLE = `${KILL_BASE} bg-red-50 hover:bg-red-100 text-red-600 border-red-200/70`;
-    const KILL_CONFIRM = `${KILL_BASE} bg-red-500 hover:bg-red-600 text-white border-red-500`;
-    const KILL_PENDING = `${KILL_BASE} bg-red-50 text-red-600/40 border-red-200/70`;
+    const KILL_IDLE = `${KILL_BASE} bg-miRedSoft hover:bg-miRed/15 text-miRed border-miRed/30`;
+    const KILL_CONFIRM = `${KILL_BASE} bg-miRedSolid hover:brightness-95 text-white border-miRedSolid`;
+    const KILL_PENDING = `${KILL_BASE} bg-miRedSoft text-miRed/50 border-miRed/30`;
     const KILL_ARM_MS = 3000;
     // 发出去之后多久没等到回执就认为电脑没响应，把按钮放开，别卡在「正在结束」。
     const KILL_ACK_TIMEOUT_MS = 8000;

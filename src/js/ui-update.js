@@ -2,7 +2,7 @@
    - 启动后静默查一次 GitHub 最新 release，最多等 3 秒；连不上就当没更新，界面完全不受影响。
    - 有新版本才弹窗，弹窗随时能关（右上角 x 或点空白处）；关掉不记任何状态，下次启动照常检查。
    - 只有点「跳过本次版本」才记下这个版本号，往后只有更高的版本才会再弹。
-   - 顶栏那行版本号连点三次是手动入口：不管有没有更新都给结果；中间停顿超过 3 秒就重新计数。 */
+   - 手动入口是「关于与外观」抽屉里的「检查更新」：不管有没有更新都给结果。 */
 (function (global) {
     'use strict';
 
@@ -13,14 +13,11 @@
     const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
     const DOWNLOAD_URL = `https://github.com/${REPO}/releases/latest`;
     const TIMEOUT_MS = 3000;
-    const TAP_RESET_MS = 3000;
     const SKIP_KEY = 'handeck_skipped_version';
     const VERSION_RE = /\d+(?:\.\d+)*/;
 
     let latestRelease = null; // 本次运行查到的结果，两个按钮都用它
     let dismissAction = 'close'; // 单按钮当前表示「关闭」还是「重试」
-    let tapCount = 0;
-    let tapResetTimer = null;
     // 每关一次窗口加一：手动检查途中用户把窗口关了，回来的结果就不能再弹一次。
     let modalToken = 0;
 
@@ -196,7 +193,7 @@
         showUpdate(info);
     }
 
-    /** 手动入口（连点三次版本号）：查完必须给个结果，失败也要说清楚。 */
+    /** 手动入口（关于抽屉里的「检查更新」）：查完必须给个结果，失败也要说清楚。 */
     async function checkNow() {
         latestRelease = null;
         const token = ++modalToken;
@@ -223,30 +220,6 @@
     // ------------------------------------------------------------------ #
     // 初始化
     // ------------------------------------------------------------------ #
-
-    function bindVersionTap() {
-        const target = el('header-subtitle');
-        if (!target) return;
-        target.addEventListener('click', () => {
-            tapCount += 1;
-            // 3 秒内没有下一击就把计数归零：只认一次连贯的三连点。
-            if (tapResetTimer) clearTimeout(tapResetTimer);
-            tapResetTimer = setTimeout(() => {
-                tapResetTimer = null;
-                tapCount = 0;
-            }, TAP_RESET_MS);
-
-            if (tapCount >= 3) {
-                tapCount = 0;
-                clearTimeout(tapResetTimer);
-                tapResetTimer = null;
-                checkNow();
-                return;
-            }
-            if (HD.haptic) HD.haptic(8);
-            if (HD.ui.toast) HD.ui.toast.show(`再点击 ${3 - tapCount} 次检查更新`, 'info');
-        });
-    }
 
     function init() {
         const modal = el('update-modal');
@@ -292,7 +265,13 @@
             });
         }
 
-        bindVersionTap();
+        const checkButton = el('btn-check-update');
+        if (checkButton) {
+            checkButton.addEventListener('click', () => {
+                if (HD.haptic) HD.haptic(10);
+                checkNow();
+            });
+        }
     }
 
     HD.ui.update = { init, autoCheck, checkNow, openExternal };

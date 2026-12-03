@@ -6,16 +6,16 @@
     HD.ui = HD.ui || {};
 
     const ACCENT_CLASS = {
-        blue: 'bg-blue-50 text-miBlue',
-        orange: 'bg-orange-50 text-miOrange',
-        green: 'bg-emerald-50 text-miGreen',
-        red: 'bg-red-50 text-red-500',
+        blue: 'bg-miBlueSoft text-miBlue',
+        orange: 'bg-miOrangeSoft text-miOrange',
+        green: 'bg-miGreenSoft text-miGreen',
+        red: 'bg-miRedSoft text-miRed',
     };
 
     let pendingConfirm = null;
 
     function runningPillHtml() {
-        return '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-miBlue mi-dot-pulse">运行中</span>';
+        return '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miBlueSoft text-miBlue mi-dot-pulse">运行中</span>';
     }
 
     /** 「等待完成」跑着的时候这张卡不接受新指令：点它只是把这一次的输出调出来。 */
@@ -45,7 +45,7 @@
 
             if (item.type === 'button') {
                 const isRunning = !!(HD.ui.receipt && HD.ui.receipt.isRunning(item.action_id));
-                card.className = `${span} bg-white hover:bg-slate-50/70 rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] transition select-none`;
+                card.className = `${span} bg-miCard hover:bg-miHover rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] transition select-none`;
                 card.innerHTML = `
                     <div class="flex items-start justify-between gap-2">
                         <div class="w-10 h-10 rounded-2xl flex items-center justify-center ${
@@ -58,8 +58,8 @@
                                 isRunning
                                     ? runningPillHtml()
                                     : item.require_confirm
-                                    ? '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-red-50 text-red-500">需确认</span>'
-                                    : '<i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>'
+                                    ? '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miRedSoft text-miRed">需确认</span>'
+                                    : '<i data-lucide="chevron-right" class="w-4 h-4 text-miTextFaint"></i>'
                             }
                         </div>
                     </div>
@@ -75,21 +75,21 @@
                 const isOn = !!item.value;
                 card.className = `${span} rounded-[22px] p-4 border transition cursor-pointer active:scale-[0.97] flex flex-col justify-between gap-3.5 select-none shadow-mi-card ${
                     isOn
-                        ? 'bg-gradient-to-br from-blue-50/85 via-white to-white border-blue-200/90'
-                        : 'bg-white border-miBorder/80'
+                        ? 'bg-miBlueSoft border-miBlue/30'
+                        : 'bg-miCard border-miBorder/80'
                 }`;
                 card.innerHTML = `
                     <div class="flex items-center justify-between">
                         <div class="w-10 h-10 rounded-2xl flex items-center justify-center transition ${
-                            isOn ? 'bg-miBlue text-white shadow-sm shadow-blue-500/25' : 'bg-[#F5F6F8] text-miTextSub'
+                            isOn ? 'bg-miBlue text-white shadow-sm shadow-blue-500/25' : 'bg-miFill text-miTextSub'
                         }">
                             <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <div class="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                                isOn ? 'bg-miBlue justify-end' : 'bg-slate-200 justify-start'
+                                isOn ? 'bg-miBlue justify-end' : 'bg-miMute justify-start'
                             }">
-                                <div class="w-5 h-5 rounded-full bg-white shadow-sm"></div>
+                                <div class="w-5 h-5 rounded-full bg-miCard shadow-sm"></div>
                             </div>
                         </div>
                     </div>
@@ -105,11 +105,11 @@
                     `${isOn ? '已开启' : '已关闭'} · ${item.subtitle || ''}`;
                 card.addEventListener('click', () => triggerToggle(item));
             } else if (item.type === 'slider') {
-                card.className = `${span} bg-white rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col gap-3 select-none`;
+                card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col gap-3 select-none`;
                 card.innerHTML = `
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-10 h-10 rounded-2xl bg-blue-50 text-miBlue flex items-center justify-center shrink-0">
+                            <div class="w-10 h-10 rounded-2xl bg-miBlueSoft text-miBlue flex items-center justify-center shrink-0">
                                 <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
                             </div>
                             <div class="min-w-0">
@@ -117,7 +117,7 @@
                                 <div class="text-[11px] text-miTextSub mt-0.5 truncate" data-role="subtitle"></div>
                             </div>
                         </div>
-                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-miBlue tabular-nums" data-role="value"></span>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-miBlueSoft text-miBlue tabular-nums" data-role="value"></span>
                     </div>
                     <input type="range" class="mi-range" data-role="range">
                 `;

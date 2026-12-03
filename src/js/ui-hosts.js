@@ -21,19 +21,19 @@
             button.type = 'button';
             button.className = `px-3.5 py-1.5 rounded-full text-xs flex items-center gap-2 shrink-0 select-none transition active:scale-95 ${
                 isActive
-                    ? 'bg-miTextMain text-white shadow-sm font-semibold'
-                    : 'bg-white text-miTextMain border border-miBorder hover:bg-slate-50 font-medium'
+                    ? 'bg-miSolid text-miSolidText shadow-sm font-semibold'
+                    : 'bg-miCard text-miTextMain border border-miBorder hover:bg-miHover font-medium'
             }`;
 
             const dot = host.online
                 ? '<span class="w-2 h-2 rounded-full bg-miGreen mi-dot-pulse shrink-0"></span>'
-                : '<span class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>';
+                : '<span class="w-2 h-2 rounded-full bg-miMute shrink-0"></span>';
 
             // 延迟数字对操作没有任何指导意义（局域网里都是个位数毫秒），在线就不显示多余信息。
             // 只有掉线时才需要一个词，说明这台为什么点不动。
             const status = host.online
                 ? ''
-                : `<span class="text-[11px] ${isActive ? 'text-slate-400' : 'text-miTextSub'}">${
+                : `<span class="text-[11px] text-miTextSub">${
                       host.needsRepair ? '待重配' : '离线'
                   }</span>`;
 
@@ -52,7 +52,7 @@
         // 首次启动教程要拿它当锚点：重绘时节点会换，id 得跟着重建。
         addButton.id = 'btn-add-host';
         addButton.className =
-            'px-3.5 py-1.5 rounded-full bg-white hover:bg-blue-50/60 border border-dashed border-slate-300 text-xs font-medium text-miBlue flex items-center gap-1 shrink-0 active:scale-95 transition';
+            'px-3.5 py-1.5 rounded-full bg-miCard hover:bg-miBlueSoft border border-dashed border-miBorder text-xs font-medium text-miBlue flex items-center gap-1 shrink-0 active:scale-95 transition';
         addButton.innerHTML = '<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>添加设备</span>';
         addButton.addEventListener('click', () => {
             if (HD.haptic) HD.haptic(10);

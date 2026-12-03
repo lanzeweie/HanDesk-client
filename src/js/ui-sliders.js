@@ -57,7 +57,7 @@
         if (volumeFill) volumeFill.style.width = `${muted ? 0 : rawVolume}%`;
         if (volumeIcon) {
             const iconName = muted || rawVolume === 0 ? 'volume-x' : 'volume-2';
-            const colorClass = muted ? 'text-red-500' : 'text-miBlue';
+            const colorClass = muted ? 'text-miRed' : 'text-miBlue';
             const key = `${iconName}|${colorClass}`;
             // 图标没变就不重建，拖动时每帧重建 SVG 是白费力气。
             if (key !== volumeIconKey) {

@@ -1,4 +1,4 @@
-/* 首次启动教程：三个气泡标注「添加设备 / app 版本号 / 自定指令」。
+/* 首次启动教程：三个气泡标注「关于与外观 / 添加设备 / 自定指令」。
    - 只在本地没有标记的第一次启动出现一次，点「我已经了解啦」写下标记，之后不再打扰。
    - 遮罩、高亮框、箭头全用 CSS 画，不放图片，不给包体加体积。
    - 气泡位置按锚点实时算：右侧塞不下就翻到下面，下面塞不下就翻到上面，箭头始终对准锚点。 */
@@ -79,8 +79,9 @@
         return { left: rect.left, right: rect.right, top: rect.top, view };
     }
 
-    /** 摆一个气泡 + 它的高亮框，返回气泡在视口里的矩形（给按钮避让用）。 */
-    function place(bubble, spot, rect, target, box) {
+    /** 摆一个气泡 + 它的高亮框，返回气泡在视口里的矩形（给按钮避让用）。
+        `avoid` 是已经摆好的气泡：撞上就整体往下让，别互相盖住正文。 */
+    function place(bubble, spot, rect, target, box, avoid) {
         const view = box.view;
         const maxWidth = Math.max(
             MIN_BUBBLE_W,
@@ -141,6 +142,16 @@
         const topLimit = Math.max(EDGE, box.top + 8);
         y = clamp(y, topLimit, Math.max(topLimit, view.h - EDGE - h));
 
+        // 与已摆好的气泡重叠就往下让；同屏最多三个气泡，挪几次就够。
+        const list = avoid || [];
+        for (let guard = 0; guard < 4; guard += 1) {
+            const hit = list.find(
+                (other) => x < other.right && x + w > other.left && y < other.bottom && y + h > other.top
+            );
+            if (!hit) break;
+            y = clamp(hit.bottom + GAP, topLimit, Math.max(topLimit, view.h - EDGE - h));
+        }
+
         bubble.style.left = x + 'px';
         bubble.style.top = y + 'px';
         bubble.dataset.side = side;
@@ -196,7 +207,7 @@
                 continue;
             }
 
-            placed.push(place(bubble, spot, rect, target, box));
+            placed.push(place(bubble, spot, rect, target, box, placed));
         }
 
         placeDoneButton(view, placed);

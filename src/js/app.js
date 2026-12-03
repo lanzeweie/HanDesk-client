@@ -113,7 +113,7 @@
             if (!list) return;
             const isTx = direction === 'TX';
             const row = document.createElement('div');
-            row.className = `p-3 rounded-2xl border bg-white ${isTx ? 'border-blue-100' : 'border-emerald-100'}`;
+            row.className = 'p-3 rounded-2xl border bg-miCard border-miBorder';
             const time = new Date().toTimeString().split(' ')[0];
             row.innerHTML = `
                 <div class="flex items-center justify-between mb-1">
@@ -165,7 +165,7 @@
             if (!el) return;
             el.textContent = text || '';
             el.className = `text-[11px] leading-relaxed min-h-[16px] ${
-                tone === 'error' ? 'text-red-500' : tone === 'ok' ? 'text-miGreen' : 'text-miTextSub'
+                tone === 'error' ? 'text-miRed' : tone === 'ok' ? 'text-miGreen' : 'text-miTextSub'
             }`;
         }
 
@@ -586,6 +586,8 @@
     async function boot() {
         bindStaticControls();
         applyBranding();
+        // 主题：首帧由 theme-boot.js 定过了，这里接管系统主题变化与手动切换。
+        if (HD.theme) HD.theme.init();
         // 先把标题栏填上，别让副标题空着闪一下再被 await 后的渲染盖掉。
         HD.ui.hosts.syncHeader();
 
@@ -612,7 +614,7 @@
         HD.ui.hosts.syncAll();
         HD.ui.bento.render();
 
-        // 第一次打开：三个气泡把「添加设备 / 版本号 / 自定指令」讲一遍，关掉后不再出现。
+        // 第一次打开：三个气泡把「关于与外观 / 添加设备 / 自定指令」讲一遍，关掉后不再出现。
         HD.ui.onboarding.init();
 
         debug.append('RX', {

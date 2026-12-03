@@ -16,8 +16,8 @@ input, textarea {
 }
 
 html, body {
-    background-color: #EBEEF2;
-    color: #191B1F;
+    background-color: var(--mi-desk-bg);
+    color: rgb(var(--mi-text-main));
     margin: 0;
     padding: 0;
     width: 100%;
@@ -31,7 +31,7 @@ html, body {
 #app-shell {
     width: 100%;
     height: 100%;
-    background-color: #F5F6F8;
+    background-color: var(--mi-shell-bg);
     position: relative;
     display: flex;
     flex-direction: column;
@@ -43,15 +43,15 @@ html, body {
         display: flex;
         align-items: center;
         justify-content: center;
-        background: linear-gradient(145deg, #E3E7ED 0%, #D5DBE3 100%);
+        background: var(--mi-desk-gradient);
         padding: 18px;
     }
     #app-shell {
         max-width: 420px;
         height: min(868px, 94vh);
         border-radius: 40px;
-        border: 6px solid #FFFFFF;
-        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.05);
+        border: 6px solid var(--mi-shell-border);
+        box-shadow: var(--shadow-shell);
     }
 }
 
@@ -66,7 +66,7 @@ html, body {
 
 /* 触摸板面板质感（浅灰渐变 + 玻璃高光） */
 .glass-trackpad-surface {
-    background: linear-gradient(165deg, #FAFBFD 0%, #F1F3F7 100%);
+    background: var(--mi-pad-surface);
     touch-action: none;
     overscroll-behavior: none;
     position: relative;
@@ -79,7 +79,7 @@ html, body {
     width: 130px;
     height: 130px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(13, 132, 255, 0.16) 0%, rgba(13, 132, 255, 0.05) 45%, transparent 72%);
+    background: var(--mi-glow-blue-grad);
     transform: translate(-50%, -50%) scale(0.6);
     pointer-events: none;
     opacity: 0;
@@ -91,7 +91,7 @@ html, body {
     transform: translate(-50%, -50%) scale(1);
 }
 .finger-glow.secondary {
-    background: radial-gradient(circle, rgba(255, 105, 0, 0.16) 0%, rgba(255, 105, 0, 0.05) 45%, transparent 72%);
+    background: var(--mi-glow-orange-grad);
 }
 
 /* 触控点击温润水波纹 */
@@ -110,14 +110,14 @@ html, body {
     width: 52px;
     height: 52px;
     border-radius: 50%;
-    background: rgba(13, 132, 255, 0.14);
-    border: 1.5px solid rgba(13, 132, 255, 0.35);
+    background: var(--mi-ripple-bg);
+    border: 1.5px solid var(--mi-ripple-border);
     pointer-events: none;
     animation: softTapRipple 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .soft-ripple.right-tap {
-    background: rgba(255, 105, 0, 0.14);
-    border-color: rgba(255, 105, 0, 0.35);
+    background: var(--mi-ripple-bg-right);
+    border-color: var(--mi-ripple-border-right);
 }
 
 /* 方向盘模式下这块面板要让气泡区原生滚动：触控板手势此时本来就关着，
@@ -141,7 +141,7 @@ html, body {
     left: 10px;
     z-index: 45;
     min-height: 0;
-    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24);
+    box-shadow: var(--shadow-expanded);
 }
 
 @media (min-width: 520px) {
@@ -175,14 +175,14 @@ html, body {
     font-family: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
     font-size: 11px;
     line-height: 1.6;
-    color: #191B1F;
+    color: rgb(var(--mi-text-main));
     white-space: pre-wrap;
     word-break: break-word;
     -webkit-user-select: text;
     user-select: text;
 }
 .receipt-log .err {
-    color: #E5484D;
+    color: rgb(var(--mi-red));
 }
 
 /* Bento 卡片内嵌现代滑块 */
@@ -191,7 +191,7 @@ input[type="range"].mi-range {
     appearance: none;
     width: 100%;
     height: 8px;
-    background: #EEF0F4;
+    background: rgb(var(--mi-mute));
     border-radius: 999px;
     outline: none;
 }
@@ -201,8 +201,8 @@ input[type="range"].mi-range::-webkit-slider-thumb {
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: #FFFFFF;
-    border: 2.5px solid #0D84FF;
+    background: rgb(var(--mi-card));
+    border: 2.5px solid rgb(var(--mi-blue));
     box-shadow: 0 2px 8px rgba(13, 132, 255, 0.28);
     cursor: pointer;
     transition: transform 0.12s ease;
@@ -285,13 +285,13 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
 .tutorial-scrim {
     position: absolute;
     inset: 0;
-    background: rgba(15, 23, 42, 0.14);
+    background: var(--mi-tutorial-scrim);
 }
 
 .tutorial-spot {
     position: fixed;
-    border: 2px solid rgba(13, 132, 255, 0.85);
-    box-shadow: 0 0 0 5px rgba(13, 132, 255, 0.14), 0 0 24px rgba(13, 132, 255, 0.18);
+    border: 2px solid rgb(var(--mi-blue) / 0.85);
+    box-shadow: 0 0 0 5px rgb(var(--mi-blue) / 0.14), 0 0 24px rgb(var(--mi-blue) / 0.18);
     pointer-events: none;
     transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out;
 }
@@ -306,8 +306,8 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
 .tutorial-bubble {
     position: fixed;
     padding: 11px 13px;
-    background: #FFFFFF;
-    border: 1px solid #EAECEF;
+    background: rgb(var(--mi-card));
+    border: 1px solid rgb(var(--mi-border));
     border-radius: 18px;
     box-shadow: 0 12px 36px rgba(15, 23, 42, 0.16);
     transform: translateY(5px);
@@ -336,24 +336,24 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
     height: 13px;
 }
 .tutorial-icon-blue {
-    background: #E8F3FF;
-    color: #0D84FF;
+    background: rgb(var(--mi-blue-soft));
+    color: rgb(var(--mi-blue));
 }
 .tutorial-icon-green {
-    background: #E5F7F3;
-    color: #00B578;
+    background: rgb(var(--mi-green-soft));
+    color: rgb(var(--mi-green));
 }
 .tutorial-title {
     font-size: 12px;
     font-weight: 600;
     line-height: 1;
-    color: #191B1F;
+    color: rgb(var(--mi-text-main));
 }
 .tutorial-text {
     margin: 7px 0 0;
     font-size: 11.5px;
     line-height: 1.65;
-    color: #5A616B;
+    color: rgb(var(--mi-text-sub));
 }
 .tutorial-list {
     margin: 6px 0 0;
@@ -368,7 +368,7 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
     padding-left: 11px;
     font-size: 11px;
     line-height: 1.55;
-    color: #5A616B;
+    color: rgb(var(--mi-text-sub));
 }
 .tutorial-list li::before {
     content: '';
@@ -378,7 +378,7 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
     width: 4px;
     height: 4px;
     border-radius: 50%;
-    background: #0D84FF;
+    background: rgb(var(--mi-blue));
 }
 
 /* 箭头是个旋转 45° 的小方块，两条边描出来就是气泡的尖角。 */
@@ -386,23 +386,23 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
     position: absolute;
     width: 10px;
     height: 10px;
-    background: #FFFFFF;
+    background: rgb(var(--mi-card));
     transform: rotate(45deg);
 }
 .tutorial-bubble[data-side="right"] .tutorial-arrow {
     left: -6px;
-    border-left: 1px solid #EAECEF;
-    border-bottom: 1px solid #EAECEF;
+    border-left: 1px solid rgb(var(--mi-border));
+    border-bottom: 1px solid rgb(var(--mi-border));
 }
 .tutorial-bubble[data-side="bottom"] .tutorial-arrow {
     top: -6px;
-    border-left: 1px solid #EAECEF;
-    border-top: 1px solid #EAECEF;
+    border-left: 1px solid rgb(var(--mi-border));
+    border-top: 1px solid rgb(var(--mi-border));
 }
 .tutorial-bubble[data-side="top"] .tutorial-arrow {
     bottom: -6px;
-    border-right: 1px solid #EAECEF;
-    border-bottom: 1px solid #EAECEF;
+    border-right: 1px solid rgb(var(--mi-border));
+    border-bottom: 1px solid rgb(var(--mi-border));
 }
 
 #btn-tutorial-done {
@@ -412,7 +412,7 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
     height: 46px;
     padding: 0 32px;
     border-radius: 999px;
-    background: #0D84FF;
+    background: rgb(var(--mi-blue));
     color: #FFFFFF;
     font-family: inherit;
     font-size: 13px;
@@ -428,13 +428,73 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
 /* 触摸板临时禁用：手势层不再拦截原生滚动，光晕与光标也不再出现。
    只影响触摸板模式；快捷键模式的面板由 .pad-scrolling 自己管理。 */
 #trackpad-surface.pad-disabled {
-    background: linear-gradient(165deg, #F4F5F8 0%, #EFF1F5 100%);
+    background: var(--mi-pad-disabled);
     touch-action: auto;
 }
 #trackpad-surface.pad-disabled .finger-glow {
     display: none;
 }
 #btn-toggle-pad.is-pad-off {
-    background: #F1F2F5;
-    color: #868C98;
+    background: rgb(var(--mi-mute));
+    color: rgb(var(--mi-text-sub));
+}
+
+/* ==================== 遮罩与底部抽屉 ====================
+   遮罩单独一层、只淡不滑；抽屉自己滑。两者分开，关的时候才不会一起变半透明。 */
+.mi-scrim {    background: var(--mi-scrim);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+}
+
+#about-modal {
+    pointer-events: none;
+}
+#about-modal::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--mi-scrim);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+#about-modal.is-open {
+    pointer-events: auto;
+}
+#about-modal.is-open::before {
+    opacity: 1;
+}
+
+#about-sheet {
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: transform;
+}
+#about-modal.is-open #about-sheet {
+    transform: translateY(0);
+}
+/* 拖拽时关掉过渡，否则跟手会慢半拍 */
+#about-sheet.dragging {
+    transition: none;
+}
+
+/* 外观三态：选中格实色蓝。用独立类而不是 Tailwind 工具类，
+   否则 text-miTextSub 会在深色下把白字拽回去。 */
+.mi-seg-btn {
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+}
+.mi-seg-btn.is-on {
+    background: rgb(var(--mi-blue));
+    color: #FFFFFF;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgb(var(--mi-blue) / 0.25);
+}
+
+/* 开屏图是透明底 + 深蓝 logo：深色下那个中心点只有 1.96:1，亮化一档免得彻底消失。
+   底色由 #boot-splash 的 var(--mi-bg) 决定，同一张图两种主题共用。 */
+[data-theme="dark"] #boot-splash img {
+    filter: brightness(1.35) saturate(1.05);
 }

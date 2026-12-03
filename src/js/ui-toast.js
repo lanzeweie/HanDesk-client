@@ -18,7 +18,7 @@
         if (!container) return;
         const toast = document.createElement('div');
         toast.className =
-            'toast-pop px-4 py-2 rounded-full bg-white/95 border border-miBorder shadow-mi-float backdrop-blur-md flex items-center gap-2 text-xs font-medium text-miTextMain';
+            'toast-pop px-4 py-2 rounded-full bg-miCard/95 border border-miBorder shadow-mi-float backdrop-blur-md flex items-center gap-2 text-xs font-medium text-miTextMain';
         const dot = DOT_CLASS[level] || DOT_CLASS.info;
         toast.innerHTML = `
             <span class="w-2 h-2 rounded-full shrink-0 ${dot}"></span>

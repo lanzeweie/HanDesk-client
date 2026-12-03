@@ -95,12 +95,12 @@
         host.innerHTML = SHORTCUT_GROUPS.map(
             (group) => `
             <div class="mb-1.5 last:mb-0">
-                <div class="px-1 pb-1 text-[10px] font-semibold text-slate-400">${group.title}</div>
+                <div class="px-1 pb-1 text-[10px] font-semibold text-miTextSub">${group.title}</div>
                 <div class="grid grid-cols-3 gap-1.5">
                     ${group.items
                         .map(
                             (item) => `
-                        <button data-dpad-key="${item.key}" class="h-10 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col items-center justify-center active:scale-95 active:border-miBlue/60 active:bg-blue-50 transition">
+                        <button data-dpad-key="${item.key}" class="h-10 rounded-2xl bg-miCard border border-miBorder shadow-sm flex flex-col items-center justify-center active:scale-95 active:border-miBlue/60 active:bg-miBlueSoft transition">
                             <span class="text-[11px] font-semibold text-miTextMain leading-none">${item.label}</span>
                             <span class="text-[9px] text-miTextSub leading-none mt-1">${item.hint}</span>
                         </button>`

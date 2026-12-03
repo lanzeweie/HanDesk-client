@@ -3,7 +3,10 @@
 
    重新生成（在 HanDeck-client 目录）：
      npx --yes tailwindcss@3.4.17 -c tailwind.config.js -i tailwind.input.css -o src/css/tailwind.css --minify
-   其中 tailwind.input.css 只有三行 @tailwind 指令，随仓库放在同目录。 */
+   其中 tailwind.input.css 只有三行 @tailwind 指令，随仓库放在同目录。
+
+   颜色不写死 hex：全部指向 src/css/theme.css 里的 CSS 变量（浅色/深色两套）。
+   必须保留 <alpha-value>，否则 border-miBorder/80 这类透明度修饰符会静默失效。 */
 module.exports = {
     content: ['./src/**/*.{html,js}'],
     theme: {
@@ -12,19 +15,37 @@ module.exports = {
                 sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'PingFang SC', 'MiSans', 'Microsoft YaHei', 'sans-serif'],
             },
             colors: {
-                miBg: '#F5F6F8',
-                miCard: '#FFFFFF',
-                miBorder: '#EAECEF',
-                miBlue: '#0D84FF',
-                miOrange: '#FF6900',
-                miGreen: '#00B578',
-                miTextMain: '#191B1F',
-                miTextSub: '#868C98',
+                // 表面
+                miBg: 'rgb(var(--mi-bg) / <alpha-value>)',
+                miCard: 'rgb(var(--mi-card) / <alpha-value>)',
+                miBorder: 'rgb(var(--mi-border) / <alpha-value>)',
+                miFill: 'rgb(var(--mi-fill) / <alpha-value>)',
+                miFillSoft: 'rgb(var(--mi-fill-soft) / <alpha-value>)',
+                miMute: 'rgb(var(--mi-mute) / <alpha-value>)',
+                miHover: 'rgb(var(--mi-hover) / <alpha-value>)',
+                // 文字
+                miTextMain: 'rgb(var(--mi-text-main) / <alpha-value>)',
+                miTextSub: 'rgb(var(--mi-text-sub) / <alpha-value>)',
+                miTextFaint: 'rgb(var(--mi-text-faint) / <alpha-value>)',
+                // 强调
+                miBlue: 'rgb(var(--mi-blue) / <alpha-value>)',
+                miOrange: 'rgb(var(--mi-orange) / <alpha-value>)',
+                miGreen: 'rgb(var(--mi-green) / <alpha-value>)',
+                miRed: 'rgb(var(--mi-red) / <alpha-value>)',
+                miRedSolid: 'rgb(var(--mi-red-solid) / <alpha-value>)',
+                // 铺底（状态底色）
+                miBlueSoft: 'rgb(var(--mi-blue-soft) / <alpha-value>)',
+                miOrangeSoft: 'rgb(var(--mi-orange-soft) / <alpha-value>)',
+                miGreenSoft: 'rgb(var(--mi-green-soft) / <alpha-value>)',
+                miRedSoft: 'rgb(var(--mi-red-soft) / <alpha-value>)',
+                // 反色实心
+                miSolid: 'rgb(var(--mi-solid) / <alpha-value>)',
+                miSolidText: 'rgb(var(--mi-solid-text) / <alpha-value>)',
             },
             boxShadow: {
-                'mi-card': '0 4px 20px rgba(0, 0, 0, 0.032)',
-                'mi-float': '0 8px 28px rgba(15, 23, 42, 0.08)',
-                'trackpad-glass': 'inset 0 1px 1px rgba(255, 255, 255, 0.95), inset 0 -2px 8px rgba(15, 23, 42, 0.03)',
+                'mi-card': 'var(--shadow-mi-card)',
+                'mi-float': 'var(--shadow-mi-float)',
+                'trackpad-glass': 'var(--shadow-mi-glass)',
             },
         },
     },
