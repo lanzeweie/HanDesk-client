@@ -52,6 +52,8 @@
         '启用触摸板手势': 'Enable gestures',
         '放大操作区': 'Expand',
         '收起操作区': 'Collapse',
+        '横屏使用': 'Landscape',
+        '恢复竖屏': 'Portrait',
         '单指移动 · 轻点左键 · 双指滚动 · 双指轻点右键':
             'One finger to move · Tap to click · Two fingers to scroll · Two-finger tap for right click',
         '长按拖拽框选 · 双击后滑动锁定拖拽': 'Long-press to drag · Double-tap then slide to lock drag',

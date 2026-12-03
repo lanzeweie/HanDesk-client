@@ -155,6 +155,36 @@ html, body {
     }
 }
 
+/* 横屏按钮：卡片「全屏 + 触摸板」时才存在，条件直接写在选择器里，
+   不靠 JS 记得去开关。切到快捷键模式（is-dpad）按钮自己就消失。 */
+#btn-rotate-pad {
+    display: none;
+}
+#pad-card.is-expanded:not(.is-dpad) #btn-rotate-pad {
+    display: flex;
+}
+
+/* 全屏触摸板横握手机：整卡顺时针转 90°，内容的「上」仍朝向眼睛。
+   宽高与屏幕交换（宽取屏高、高取屏宽），旋转后正好铺满整屏。 */
+#pad-card.is-expanded.is-landscape {
+    top: 50%;
+    right: auto;
+    bottom: auto;
+    left: 50%;
+    width: calc(100vh - 20px);
+    width: calc(100dvh - 20px);
+    height: calc(100vw - 20px);
+    height: calc(100dvw - 20px);
+    transform: translate(-50%, -50%) rotate(90deg);
+}
+
+@media (min-width: 520px) {
+    #pad-card.is-expanded.is-landscape {
+        width: min(820px, calc(100dvh - 52px));
+        height: 340px;
+    }
+}
+
 /* 音量 / 亮度一体卡：整张卡片就是滑动面，左侧填充层随手指长出来 */
 [data-slider] {
     position: relative;

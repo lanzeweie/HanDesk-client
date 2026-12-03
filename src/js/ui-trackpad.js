@@ -102,33 +102,52 @@
     // 视觉反馈
     // ------------------------------------------------------------------ #
 
-    function padOrigin() {
-        return refs ? refs.pad.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+    // 全屏后可以横握手机：整张卡片顺时针转 90°，内容的上方仍朝向眼睛。
+    // 转过去以后屏幕坐标和板面坐标差了 90°，所有触点都要先换算再用。
+    let landscape = false;
+
+    /** 屏幕坐标 → 板面坐标（板面左上角为原点；横屏时按旋转后的板面算）。 */
+    function localPoint(clientX, clientY) {
+        const rect = refs
+            ? refs.pad.getBoundingClientRect()
+            : { left: 0, top: 0, width: 0, height: 0 };
+        if (!landscape) {
+            return { x: clientX - rect.left, y: clientY - rect.top, w: rect.width, h: rect.height };
+        }
+        // 顺时针 90°：屏幕包围盒的宽是板面的高，高是板面的宽。
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        return {
+            x: clientY - cy + rect.height / 2,
+            y: -(clientX - cx) + rect.width / 2,
+            w: rect.height,
+            h: rect.width,
+        };
     }
 
     function moveGlow(el, clientX, clientY) {
         if (!el) return;
-        const rect = padOrigin();
-        el.style.left = `${clientX - rect.left}px`;
-        el.style.top = `${clientY - rect.top}px`;
+        const point = localPoint(clientX, clientY);
+        el.style.left = `${point.x}px`;
+        el.style.top = `${point.y}px`;
         el.classList.add('active');
     }
 
     function positionCursor(clientX, clientY) {
         if (!refs || !refs.cursor) return;
-        const rect = padOrigin();
-        refs.cursor.style.left = `${Math.min(rect.width - 70, Math.max(8, clientX - rect.left + 14))}px`;
-        refs.cursor.style.top = `${Math.min(rect.height - 40, Math.max(36, clientY - rect.top - 26))}px`;
+        const point = localPoint(clientX, clientY);
+        refs.cursor.style.left = `${Math.min(point.w - 70, Math.max(8, point.x + 14))}px`;
+        refs.cursor.style.top = `${Math.min(point.h - 40, Math.max(36, point.y - 26))}px`;
         refs.cursor.style.opacity = '1';
     }
 
     function spawnRipple(clientX, clientY, isRight) {
         if (!refs) return;
-        const rect = padOrigin();
+        const point = localPoint(clientX, clientY);
         const ripple = document.createElement('div');
         ripple.className = 'soft-ripple' + (isRight ? ' right-tap' : '');
-        ripple.style.left = `${clientX - rect.left}px`;
-        ripple.style.top = `${clientY - rect.top}px`;
+        ripple.style.left = `${point.x}px`;
+        ripple.style.top = `${point.y}px`;
         refs.pad.appendChild(ripple);
         setTimeout(() => ripple.remove(), 480);
     }
@@ -191,15 +210,19 @@
         let sum = 0;
         let count = 0;
         for (const point of pointersMap.values()) {
-            sum += point.y;
+            // 横屏后「上下」在屏幕上变成水平方向，滚动要跟着转过来。
+            sum += landscape ? -point.x : point.y;
             count += 1;
         }
         return count ? sum / count : null;
     }
 
-    function handleSingleMove(dx, dy) {
+    function handleSingleMove(screenDx, screenDy) {
         const current = gesture;
         if (!current) return;
+        // 横屏时板面相对屏幕转了 90°，位移也要跟着转，光标才跟手。
+        const dx = landscape ? screenDy : screenDx;
+        const dy = landscape ? -screenDx : screenDy;
         const dist = Math.hypot(dx, dy);
         current.totalMove += dist;
         if (current.totalMove > LONG_PRESS_MAX_DIST) clearLongPress();
@@ -297,6 +320,26 @@
         resetGesture();
     }
 
+    /** 全屏后横握手机：整张卡片转 90°，触摸板跟着换坐标系。 */
+    function setLandscape(next) {
+        const flag = !!next;
+        if (landscape === flag) return;
+        // 坐标系换了，旧手势的位移已经没有意义。
+        releaseAll();
+        landscape = flag;
+        const card = document.getElementById('pad-card');
+        if (card) card.classList.toggle('is-landscape', flag);
+        const button = document.getElementById('btn-rotate-pad');
+        if (button) {
+            button.title = t(flag ? '恢复竖屏' : '横屏使用');
+            button.setAttribute('aria-pressed', flag ? 'true' : 'false');
+            // 图标画的是「点完会变成的样子」：竖屏时是横躺的手机，横屏时是竖着的手机。
+            button.innerHTML = `<i data-lucide="${flag ? 'smartphone' : 'phone-landscape'}" class="w-3.5 h-3.5"></i>`;
+            if (global.lucide) global.lucide.createIcons();
+        }
+        if (HD.haptic) HD.haptic(10);
+    }
+
     // ------------------------------------------------------------------ #
     // 临时禁用
     // ------------------------------------------------------------------ #
@@ -305,6 +348,8 @@
         if (!refs) return;
         if (refs.pad) refs.pad.classList.toggle('pad-disabled', disabled);
         if (refs.hintSub) refs.hintSub.textContent = t(disabled ? DISABLED_SUB_HINT : DEFAULT_SUB_HINT);
+        // i18n.apply() 会把主提示刷回静态原文；禁用态下必须再写回「已临时禁用」。
+        if (disabled) setHint(t(DISABLED_HINT));
         if (refs.powerText) refs.powerText.textContent = t(disabled ? '启用' : '禁用');
         if (refs.powerButton) {
             refs.powerButton.classList.toggle('is-pad-off', disabled);
@@ -354,6 +399,9 @@
         };
 
         if (refs.powerButton) refs.powerButton.addEventListener('click', toggleDisabled);
+        // 换语言时 i18n.apply() 会按静态原文把「禁用/启用」和副提示刷回去；刷完按真实
+        // 状态再写一遍，否则按钮写着「禁用」、内部却是没反应的禁用态。
+        if (HD.i18n) HD.i18n.onChange(() => applyDisabled());
 
         pad.addEventListener(
             'pointerdown',
@@ -362,6 +410,12 @@
                 // 头部按钮、气泡键、方向盘都长在面板里，别被当成手势起点。
                 if (event.target.closest('button')) return;
                 if (event.pointerType === 'mouse' && event.button !== 0) return;
+                // 主指针按下 = 这一刻屏幕上没有别的真手指，触点表里还有东西就是丢过
+                // pointerup 的幽灵触点。不清掉它，本次单指会被当成「第二根手指」，
+                // 抬手后 latched 一置，光标从此不再移动（只能靠 releaseAll 救）。
+                if (event.isPrimary && event.pointerType !== 'mouse' && pointers.size) {
+                    resetGesture();
+                }
                 event.preventDefault();
 
                 try {
@@ -422,8 +476,8 @@
                 if (!previous || disabled || !isPadMode()) return;
                 event.preventDefault();
 
-                const dx = event.clientX - previous.x;
-                const dy = event.clientY - previous.y;
+                const screenDx = event.clientX - previous.x;
+                const screenDy = event.clientY - previous.y;
                 previous.x = event.clientX;
                 previous.y = event.clientY;
 
@@ -448,13 +502,18 @@
 
                 gesture.lastMidY = null;
                 positionCursor(event.clientX, event.clientY);
-                handleSingleMove(dx, dy);
+                handleSingleMove(screenDx, screenDy);
             },
             { passive: false }
         );
 
         function endPointer(event, cancelled) {
-            if (!pointers.has(event.pointerId)) return;
+            if (!pointers.has(event.pointerId)) {
+                // 对不上号的取消事件：触点表已经被上一次丢帧搞歪了，整表重来最省事。
+                // pointerup 对不上号是常态（releaseAll 已经清过表），不能跟着重来。
+                if (cancelled) releaseAll();
+                return;
+            }
             pointers.delete(event.pointerId);
 
             if (pointers.size > 0) {
@@ -496,6 +555,8 @@
         init,
         releaseAll,
         setDisabled,
+        setLandscape,
+        isLandscape: () => landscape,
         isDisabled: () => disabled,
         DEFAULT_HINT,
     };

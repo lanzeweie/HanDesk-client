@@ -72,8 +72,30 @@
         const expandButton = document.getElementById('btn-expand-pad');
         if (expandButton) expandButton.addEventListener('click', toggleExpand);
 
+        // 横屏按钮：只负责翻状态，卡片旋转和坐标换算都归 ui-trackpad。
+        const rotateButton = document.getElementById('btn-rotate-pad');
+        if (rotateButton) {
+            rotateButton.addEventListener('click', () => {
+                const trackpad = HD.ui.trackpad;
+                if (!trackpad) return;
+                trackpad.setLandscape(!trackpad.isLandscape());
+            });
+        }
+
         const scrim = document.getElementById('pad-expand-scrim');
         if (scrim) scrim.addEventListener('click', () => setExpanded(false));
+
+        // 换语言时 i18n.apply() 会把这两处状态文案刷回静态原文；按当前模式再写一遍，
+        // 否则标签写着「触摸板」、实际还在快捷键模式，点板子当然没反应。
+        if (HD.i18n) {
+            HD.i18n.onChange(() => {
+                const on = !!HD.state.get().isDpadMode;
+                const modeLabel = document.getElementById('pad-mode-label');
+                const btnText = document.getElementById('text-pad-mode');
+                if (modeLabel) modeLabel.textContent = t(on ? '快捷键' : '触摸板');
+                if (btnText) btnText.textContent = t(on ? '触摸板' : '快捷键');
+            });
+        }
 
         renderShortcuts();
 
@@ -124,6 +146,7 @@
         const next = !HD.state.get().isDpadMode;
         HD.state.setDpadMode(next);
 
+        const card = document.getElementById('pad-card');
         const guide = document.getElementById('trackpad-center-guide');
         const dpad = document.getElementById('dpad-controller-view');
         const pad = document.getElementById('trackpad-surface');
@@ -154,6 +177,9 @@
             btnIcon.setAttribute('data-lucide', 'gamepad');
             btnText.textContent = t('快捷键');
         }
+        // 卡片带着模式类，横屏按钮的显隐条件（全屏 + 触摸板）直接就成立。
+        if (card) card.classList.toggle('is-dpad', next);
+        syncRotateButton(card ? card.classList.contains('is-expanded') : false);
         if (global.lucide) global.lucide.createIcons();
     }
 
@@ -166,14 +192,24 @@
 
         // 尺寸突变时旧手势的坐标系已经没意义，先收尾再换布局。
         if (HD.ui.trackpad) HD.ui.trackpad.releaseAll();
+        // 收起时先转回竖屏：否则会先在竖屏尺寸里摆一次，再转回去。
+        if (!next && HD.ui.trackpad) HD.ui.trackpad.setLandscape(false);
         card.classList.toggle('is-expanded', next);
         if (scrim) scrim.classList.toggle('hidden', !next);
         if (button) {
             button.title = t(next ? '收起操作区' : '放大操作区');
             button.innerHTML = `<i data-lucide="${next ? 'minimize-2' : 'maximize'}" class="w-3.5 h-3.5"></i>`;
         }
+        syncRotateButton(next);
         if (global.lucide) global.lucide.createIcons();
         if (HD.haptic) HD.haptic(10);
+    }
+
+    /** 按钮显不显示由 CSS 的 `.is-expanded:not(.is-dpad)` 决定；
+        这里只做一件 CSS 做不到的事：看不见的时候必须回竖屏。 */
+    function syncRotateButton(expanded) {
+        const visible = !!expanded && !HD.state.get().isDpadMode;
+        if (!visible && HD.ui.trackpad) HD.ui.trackpad.setLandscape(false);
     }
 
     function toggleExpand() {
