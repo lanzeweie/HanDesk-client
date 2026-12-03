@@ -7,6 +7,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     // 分组只影响排列，不影响发什么键。顺序按「躺床上真实频率」排：
     // 看片、网页两组落在首屏，不用下滑。
     const SHORTCUT_GROUPS = [
@@ -95,13 +100,13 @@
         host.innerHTML = SHORTCUT_GROUPS.map(
             (group) => `
             <div class="mb-1.5 last:mb-0">
-                <div class="px-1 pb-1 text-[10px] font-semibold text-miTextSub">${group.title}</div>
+                <div class="px-1 pb-1 text-[10px] font-semibold text-miTextSub">${t(group.title)}</div>
                 <div class="grid grid-cols-3 gap-1.5">
                     ${group.items
                         .map(
                             (item) => `
                         <button data-dpad-key="${item.key}" class="h-10 rounded-2xl bg-miCard border border-miBorder shadow-sm flex flex-col items-center justify-center active:scale-95 active:border-miBlue/60 active:bg-miBlueSoft transition">
-                            <span class="text-[11px] font-semibold text-miTextMain leading-none">${item.label}</span>
+                            <span class="text-[11px] font-semibold text-miTextMain leading-none">${t(item.label)}</span>
                             <span class="text-[9px] text-miTextSub leading-none mt-1">${item.hint}</span>
                         </button>`
                         )
@@ -134,20 +139,20 @@
             // 方向盘模式下这块面板要让气泡区原生滚动，触控板手势已经关掉了。
             if (pad) pad.classList.add('pad-scrolling');
 
-            modeLabel.textContent = '快捷键';
+            modeLabel.textContent = t('快捷键');
             statusDot.className = 'w-1.5 h-1.5 rounded-full bg-miOrange shrink-0';
             btnIcon.setAttribute('data-lucide', 'mouse-pointer-2');
-            btnText.textContent = '触摸板';
+            btnText.textContent = t('触摸板');
         } else {
             dpad.classList.add('hidden');
             dpad.classList.remove('flex');
             guide.classList.remove('hidden');
             if (pad) pad.classList.remove('pad-scrolling');
 
-            modeLabel.textContent = '触摸板';
+            modeLabel.textContent = t('触摸板');
             statusDot.className = 'w-1.5 h-1.5 rounded-full bg-miBlue shrink-0';
             btnIcon.setAttribute('data-lucide', 'gamepad');
-            btnText.textContent = '快捷键';
+            btnText.textContent = t('快捷键');
         }
         if (global.lucide) global.lucide.createIcons();
     }
@@ -164,7 +169,7 @@
         card.classList.toggle('is-expanded', next);
         if (scrim) scrim.classList.toggle('hidden', !next);
         if (button) {
-            button.title = next ? '收起操作区' : '放大操作区';
+            button.title = t(next ? '收起操作区' : '放大操作区');
             button.innerHTML = `<i data-lucide="${next ? 'minimize-2' : 'maximize'}" class="w-3.5 h-3.5"></i>`;
         }
         if (global.lucide) global.lucide.createIcons();
@@ -181,8 +186,16 @@
         if (HD.haptic) HD.haptic(14);
         HD.protocol
             .sendActive('HID_KEY_PRESS', { key }, { silent: false })
-            .catch(() => HD.ui.toast.show('设备未连接', 'warn'));
+            .catch(() => HD.ui.toast.show(t('设备未连接'), 'warn'));
     }
 
-    HD.ui.dpad = { init, toggleMode, toggleExpand, setExpanded, sendKey, SHORTCUT_GROUPS };
+    HD.ui.dpad = {
+        init,
+        toggleMode,
+        toggleExpand,
+        setExpanded,
+        sendKey,
+        renderShortcuts,
+        SHORTCUT_GROUPS,
+    };
 })(window);

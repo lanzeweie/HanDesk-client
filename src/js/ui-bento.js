@@ -5,6 +5,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     const ACCENT_CLASS = {
         blue: 'bg-miBlueSoft text-miBlue',
         orange: 'bg-miOrangeSoft text-miOrange',
@@ -15,14 +20,16 @@
     let pendingConfirm = null;
 
     function runningPillHtml() {
-        return '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miBlueSoft text-miBlue mi-dot-pulse">运行中</span>';
+        return `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miBlueSoft text-miBlue mi-dot-pulse">${t(
+            '运行中'
+        )}</span>`;
     }
 
     /** 「等待完成」跑着的时候这张卡不接受新指令：点它只是把这一次的输出调出来。 */
     function blockedByRunning(item, reopen) {
         if (!HD.ui.receipt || !HD.ui.receipt.isRunning(item.action_id)) return false;
         if (reopen) HD.ui.receipt.openOutput(item.action_id);
-        else HD.ui.toast.show('上一次还在跑，等它结束再调', 'warn');
+        else HD.ui.toast.show(t('上一次还在跑，等它结束再调'), 'warn');
         return true;
     }
 
@@ -58,7 +65,9 @@
                                 isRunning
                                     ? runningPillHtml()
                                     : item.require_confirm
-                                    ? '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miRedSoft text-miRed">需确认</span>'
+                                    ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miRedSoft text-miRed">${t(
+                                          '需确认'
+                                      )}</span>`
                                     : '<i data-lucide="chevron-right" class="w-4 h-4 text-miTextFaint"></i>'
                             }
                         </div>
@@ -102,7 +111,7 @@
                 `;
                 card.querySelector('[data-role="title"]').textContent = item.title;
                 card.querySelector('[data-role="subtitle"]').textContent =
-                    `${isOn ? '已开启' : '已关闭'} · ${item.subtitle || ''}`;
+                    `${t(isOn ? '已开启' : '已关闭')} · ${item.subtitle || ''}`;
                 card.addEventListener('click', () => triggerToggle(item));
             } else if (item.type === 'slider') {
                 card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col gap-3 select-none`;
@@ -201,7 +210,7 @@
                 // 连「已受理」都没回来：电脑没醒，或者这条连接已经半死。
                 pendingResults.delete(item.action_id);
                 HD.ui.toast.show(
-                    receipt ? '没有收到这台电脑的回应，检查连接' : '执行超时，请检查连接',
+                    receipt ? t('没有收到这台电脑的回应，检查连接') : t('执行超时，请检查连接'),
                     'warn'
                 );
                 if (onFail) onFail(null);
@@ -217,7 +226,7 @@
         }
         runAction(item, { action_id: item.action_id }, (frame) => {
             if (!item._receipt && frame.event === 'ACTION_DONE') {
-                HD.ui.toast.show(`已执行：${item.title}`, 'success');
+                HD.ui.toast.show(t('已执行：{name}', { name: item.title }), 'success');
             }
         });
     }
@@ -240,7 +249,12 @@
                 if (item._receipt || frame.event !== 'ACTION_DONE') return;
                 item.value = next;
                 render();
-                HD.ui.toast.show(`${item.title} 已${next ? '开启' : '关闭'}`, 'info');
+                HD.ui.toast.show(
+                    next
+                        ? t('{name} 已开启', { name: item.title })
+                        : t('{name} 已关闭', { name: item.title }),
+                    'info'
+                );
             },
             () => {
                 if (!item._receipt) return;
@@ -265,7 +279,10 @@
             (frame) => {
                 if (frame.event !== 'ACTION_DONE') return;
                 item.value = value;
-                HD.ui.toast.show(`${item.title} 已设为 ${value}${item.unit || ''}`, 'success');
+                HD.ui.toast.show(
+                    t('{name} 已设为 {value}', { name: item.title, value: `${value}${item.unit || ''}` }),
+                    'success'
+                );
             },
             () => {
                 // 没写成功就把值改回去：滑块不能停在电脑从来没生效过的位置。
@@ -294,9 +311,9 @@
         const execButton = document.getElementById('confirm-sheet-exec-btn');
         if (!backdrop || !execButton) return;
 
-        if (title) title.textContent = `确认执行「${item.title}」？`;
-        if (desc) desc.textContent = item.confirm_msg || '此操作将直接影响远程电脑状态。';
-        execButton.textContent = '确认执行';
+        if (title) title.textContent = t('确认执行「{name}」？', { name: item.title });
+        if (desc) desc.textContent = item.confirm_msg || t('此操作将直接影响远程电脑状态。');
+        execButton.textContent = t('确认执行');
 
         pendingConfirm = item;
         execButton.onclick = () => {
@@ -304,7 +321,7 @@
             if (HD.haptic) HD.haptic(20);
             runAction(item, { action_id: item.action_id, confirmed: true }, (frame) => {
                 if (!item._receipt && frame.event === 'ACTION_DONE') {
-                    HD.ui.toast.show(`已发送指令：${item.title}`, 'warn');
+                    HD.ui.toast.show(t('已发送指令：{name}', { name: item.title }), 'warn');
                 }
             });
         };

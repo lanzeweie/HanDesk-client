@@ -6,6 +6,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     function activeHost() {
         return HD.state.getActiveHost();
     }
@@ -53,7 +58,7 @@
         const rawVolume = typeof state.volume === 'number' ? state.volume : 0;
         const muted = !!state.muted;
 
-        if (volumeValue) volumeValue.textContent = muted ? '已静音' : `${rawVolume}%`;
+        if (volumeValue) volumeValue.textContent = muted ? t('已静音') : `${rawVolume}%`;
         if (volumeFill) volumeFill.style.width = `${muted ? 0 : rawVolume}%`;
         if (volumeIcon) {
             const iconName = muted || rawVolume === 0 ? 'volume-x' : 'volume-2';
@@ -80,7 +85,7 @@
             brightnessCard.classList.toggle('pointer-events-none', !hasBrightness);
         }
         if (brightnessValue) {
-            brightnessValue.textContent = hasBrightness ? `${state.brightness}%` : '不支持';
+            brightnessValue.textContent = hasBrightness ? `${state.brightness}%` : t('不支持');
         }
         if (brightnessFill) {
             brightnessFill.style.width = `${hasBrightness ? state.brightness : 0}%`;
@@ -205,7 +210,9 @@
         if (patched) renderVolume(patched.state);
         sendHardwareSet({ muted: nextMuted }, false);
         HD.ui.toast.show(
-            nextMuted ? '已开启静音' : `音量已恢复至 ${host.state.volume}%`,
+            nextMuted
+                ? t('已开启静音')
+                : t('音量已恢复至 {value}%', { value: host.state.volume }),
             'info'
         );
     }

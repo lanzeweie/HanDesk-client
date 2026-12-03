@@ -15,8 +15,23 @@
 
     let closeTimer = null;
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     function el(id) {
         return document.getElementById(id);
+    }
+
+    /** 语言三态高亮。i18n 每次 apply 都会经过这里，界面和存储不会各说各话。 */
+    function syncLang() {
+        const seg = el('seg-lang');
+        if (!seg || !HD.i18n) return;
+        const current = HD.i18n.preference;
+        seg.querySelectorAll('[data-lang]').forEach((btn) => {
+            btn.classList.toggle('is-on', btn.dataset.lang === current);
+        });
     }
 
     function isOpen() {
@@ -42,10 +57,14 @@
         if (el('about-version')) el('about-version').textContent = `v${HD.VERSION}`;
         if (el('about-app-version')) el('about-app-version').textContent = `app v${HD.VERSION}`;
         if (el('about-host-version')) {
-            el('about-host-version').textContent = host && host.version ? `host v${host.version}` : '未连接';
+            el('about-host-version').textContent = host && host.version
+                ? `host v${host.version}`
+                : t('未连接');
         }
 
-        if (el('about-device-name')) el('about-device-name').textContent = host ? host.name : '暂无设备';
+        if (el('about-device-name')) {
+            el('about-device-name').textContent = host ? host.name : t('暂无设备');
+        }
 
         const dot = el('about-device-dot');
         if (dot) dot.classList.toggle('hidden', !(host && host.online));
@@ -53,10 +72,11 @@
         const state = el('about-device-state');
         if (state) {
             state.classList.toggle('hidden', !host);
-            state.textContent = host && host.online ? '在线' : '离线';
+            state.textContent = host && host.online ? t('在线') : t('离线');
         }
 
         syncTheme();
+        syncLang();
     }
 
     function open() {
@@ -137,10 +157,10 @@
     async function copyMail() {
         try {
             await navigator.clipboard.writeText(MAIL);
-            if (HD.ui.toast) HD.ui.toast.show('邮箱已复制', 'success');
+            if (HD.ui.toast) HD.ui.toast.show(t('邮箱已复制'), 'success');
         } catch (err) {
             // 剪贴板被系统拒绝时至少把地址留在屏幕上。
-            if (HD.ui.toast) HD.ui.toast.show(`邮箱：${MAIL}`, 'info');
+            if (HD.ui.toast) HD.ui.toast.show(t('邮箱：{mail}', { mail: MAIL }), 'info');
         }
         if (HD.haptic) HD.haptic(10);
     }
@@ -181,6 +201,18 @@
             });
         }
 
+        const segLang = el('seg-lang');
+        if (segLang) {
+            segLang.addEventListener('click', (event) => {
+                const button = event.target.closest('[data-lang]');
+                if (!button || !HD.i18n) return;
+                if (HD.haptic) HD.haptic(10);
+                HD.i18n.set(button.dataset.lang);
+            });
+        }
+        // 语言一换，整个界面都要重画；这里只负责把三态高亮对上。
+        if (HD.i18n) HD.i18n.onChange(syncLang);
+
         const mailButton = el('btn-copy-mail');
         if (mailButton) mailButton.addEventListener('click', copyMail);
 
@@ -195,5 +227,5 @@
         });
     }
 
-    HD.ui.about = { init, open, close, syncTheme };
+    HD.ui.about = { init, open, close, syncTheme, syncLang };
 })(window);

@@ -5,6 +5,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 模块缺失时退回原文，绝不因为一个文案拿不到就抛异常。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     // ------------------------------------------------------------------ #
     // 启动开屏
     // ------------------------------------------------------------------ #
@@ -36,7 +41,7 @@
 
     function applyBranding() {
         const name = HD.APP_NAME || 'HanDeck';
-        document.title = `${name} · 桌面智能遥控器`;
+        document.title = t('{name} · 桌面智能遥控器', { name });
         const meta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
         if (meta) meta.setAttribute('content', name);
 
@@ -118,7 +123,7 @@
             row.innerHTML = `
                 <div class="flex items-center justify-between mb-1">
                     <span class="font-semibold ${isTx ? 'text-miBlue' : 'text-miGreen'}">${
-                        isTx ? '发送指令 (TX)' : '收到回执 (RX)'
+                        isTx ? t('发送指令 (TX)') : t('收到回执 (RX)')
                     }</span>
                     <span class="text-miTextSub">${time}</span>
                 </div>
@@ -225,7 +230,10 @@
             } catch (err) {
                 console.error('[pairing] 连接失败', err);
                 debug.append('RX', { event: 'CONNECT_FAILED', message: String((err && err.message) || err) });
-                HD.ui.toast.show(`已保存「${host.name}」，但连接失败，点顶栏「立即连接」重试`, 'warn');
+                HD.ui.toast.show(
+                    t('已保存「{name}」，但连接失败，点顶栏「立即连接」重试', { name: host.name }),
+                    'warn'
+                );
             }
         }
 
@@ -237,11 +245,11 @@
         async function connectFromText(raw) {
             const text = String(raw || '').trim();
             if (!text) {
-                setStatus('先把扫码结果粘贴进来', 'error');
+                setStatus(t('先把扫码结果粘贴进来'), 'error');
                 return;
             }
             if (!text.startsWith('handeckd://pair')) {
-                setStatus('这看起来不是 HanDeck 的配对内容', 'error');
+                setStatus(t('这看起来不是 HanDeck 的配对内容'), 'error');
                 return;
             }
 
@@ -251,16 +259,16 @@
                 button.classList.add('opacity-60');
             }
             haptic(12);
-            setStatus('正在连接…');
+            setStatus(t('正在连接…'));
             try {
                 const host = await HD.auth.pairWithLink(text);
-                setStatus(`已添加「${host.name}」`, 'ok');
+                setStatus(t('已添加「{name}」', { name: host.name }), 'ok');
                 await persistHost(host);
                 close();
                 haptic(22);
-                HD.ui.toast.show(`已添加「${host.name}」`, 'success');
+                HD.ui.toast.show(t('已添加「{name}」', { name: host.name }), 'success');
             } catch (err) {
-                setStatus((err && err.message) || '连接失败，请重试', 'error');
+                setStatus((err && err.message) || t('连接失败，请重试'), 'error');
                 haptic(20);
             } finally {
                 if (button) {
@@ -277,12 +285,12 @@
                 const input = document.getElementById('pair-link-input');
                 if (input) input.value = String(text || '').trim();
                 if (!text) {
-                    setStatus('剪贴板是空的', 'error');
+                    setStatus(t('剪贴板是空的'), 'error');
                     return;
                 }
                 await connectFromText(text);
             } catch (err) {
-                setStatus('浏览器不让读剪贴板，长按输入框手动粘贴', 'error');
+                setStatus(t('浏览器不让读剪贴板，长按输入框手动粘贴'), 'error');
             }
         }
 
@@ -301,21 +309,21 @@
             haptic(10);
             button.disabled = true;
             button.classList.add('opacity-60');
-            setStatus('把电脑上的二维码放进取景框');
+            setStatus(t('把电脑上的二维码放进取景框'));
             try {
                 const outcome = await core.invoke('plugin:handeck-scanner|scan_qr');
                 if (!outcome) {
-                    setStatus('已取消扫码');
+                    setStatus(t('已取消扫码'));
                     return;
                 }
                 if (outcome.error) {
-                    setStatus(SCAN_ERRORS[outcome.error] || '扫码没打开，再试一次', 'error');
+                    setStatus(t(SCAN_ERRORS[outcome.error] || '扫码没打开，再试一次'), 'error');
                     haptic(20);
                     return;
                 }
                 const text = String(outcome.text || '').trim();
                 if (!text) {
-                    setStatus('没扫到内容，再扫一次', 'error');
+                    setStatus(t('没扫到内容，再扫一次'), 'error');
                     haptic(20);
                     return;
                 }
@@ -323,7 +331,7 @@
                 if (input) input.value = text;
                 await connectFromText(text);
             } catch (err) {
-                setStatus('扫码没打开，再试一次', 'error');
+                setStatus(t('扫码没打开，再试一次'), 'error');
                 debug.append('RX', {
                     event: 'SCAN_FAILED',
                     message: String((err && err.message) || err),
@@ -341,11 +349,11 @@
             const pin = ((document.getElementById('pair-pin-input') || {}).value || '').trim();
 
             if (!ip) {
-                setStatus('先填电脑的 IP 地址', 'error');
+                setStatus(t('先填电脑的 IP 地址'), 'error');
                 return;
             }
             if (!/^\d{6}$/.test(pin)) {
-                setStatus('口令是 6 位数字', 'error');
+                setStatus(t('口令是 6 位数字'), 'error');
                 haptic(20);
                 return;
             }
@@ -356,7 +364,7 @@
                 button.classList.add('opacity-60');
             }
             haptic(12);
-            setStatus('正在核对口令…');
+            setStatus(t('正在核对口令…'));
             try {
                 const host = await HD.auth.pairWithPin({
                     ip,
@@ -364,13 +372,13 @@
                     name: await HD.deviceName(),
                     pin,
                 });
-                setStatus(`已添加「${host.name}」`, 'ok');
+                setStatus(t('已添加「{name}」', { name: host.name }), 'ok');
                 await persistHost(host);
                 close();
                 haptic(22);
-                HD.ui.toast.show(`已添加「${host.name}」`, 'success');
+                HD.ui.toast.show(t('已添加「{name}」', { name: host.name }), 'success');
             } catch (err) {
-                setStatus((err && err.message) || '连接失败，请重试', 'error');
+                setStatus((err && err.message) || t('连接失败，请重试'), 'error');
                 haptic(20);
             } finally {
                 if (button) {
@@ -395,29 +403,29 @@
             haptic(10);
             button.disabled = true;
             button.classList.add('opacity-60');
-            if (label) label.textContent = '扫描中…';
-            setStatus('正在扫描同一局域网的电脑…');
+            if (label) label.textContent = t('扫描中…');
+            setStatus(t('正在扫描同一局域网的电脑…'));
             try {
                 const found = await core.invoke('scan_mdns');
                 const hosts = (Array.isArray(found) ? found : []).filter((h) => h && h.ip);
                 if (!hosts.length) {
-                    setStatus('没扫到，手动填 IP', 'error');
+                    setStatus(t('没扫到，手动填 IP'), 'error');
                     return;
                 }
                 const ipInput = document.getElementById('pair-host-ip');
                 if (ipInput) ipInput.value = String(hosts[0].ip);
                 // 设备名是电脑自己报的，只走 textContent，不拼 HTML。
-                const names = hosts.map((h) => String(h.name || h.hostname || h.ip)).join('、');
-                setStatus(`找到 ${hosts.length} 台：${names}`, 'ok');
+                const names = hosts.map((h) => String(h.name || h.hostname || h.ip)).join(t('、'));
+                setStatus(t('找到 {count} 台：{names}', { count: hosts.length, names }), 'ok');
                 if (hosts.length > 1) haptic(12);
                 const pinInput = document.getElementById('pair-pin-input');
                 if (ipInput && pinInput && !pinInput.value) setTimeout(() => pinInput.focus(), 60);
             } catch (err) {
-                setStatus('扫描失败，手动填 IP', 'error');
+                setStatus(t('扫描失败，手动填 IP'), 'error');
             } finally {
                 button.disabled = false;
                 button.classList.remove('opacity-60');
-                if (label) label.textContent = '扫描局域网';
+                if (label) label.textContent = t('扫描局域网');
             }
         }
 
@@ -453,7 +461,9 @@
                     scanQrButton.addEventListener('click', scanQr);
                     const hint = document.getElementById('pair-hint');
                     if (hint) {
-                        hint.textContent = '电脑右下角托盘点「配对新手机」，点下面的「扫码配对」扫弹出的二维码。';
+                        hint.textContent = t(
+                            '电脑右下角托盘点「配对新手机」，点下面的「扫码配对」扫弹出的二维码。'
+                        );
                     }
                 } else {
                     scanQrButton.remove();
@@ -561,10 +571,10 @@
                 haptic(14);
                 if (host.needsRepair) {
                     pairing.open();
-                    HD.ui.toast.show('这台电脑需要重新配对', 'warn');
+                    HD.ui.toast.show(t('这台电脑需要重新配对'), 'warn');
                     return;
                 }
-                HD.ui.toast.show('正在尝试重新连接…', 'info');
+                HD.ui.toast.show(t('正在尝试重新连接…'), 'info');
                 HD.pool.reconnectNow(host.id);
             });
         }
@@ -585,6 +595,8 @@
 
     async function boot() {
         bindStaticControls();
+        // 语言先定，下面每一处渲染都要用它；static 文案也在这一步刷掉中文。
+        if (HD.i18n) HD.i18n.init();
         applyBranding();
         // 主题：首帧由 theme-boot.js 定过了，这里接管系统主题变化与手动切换。
         if (HD.theme) HD.theme.init();
@@ -601,6 +613,25 @@
         HD.ui.update.init();
         HD.ui.about.init();
         pairing.init();
+
+        // 换语言：静态文案由 i18n.apply 刷完，这里把 JS 拼出来的那几块重画一遍。
+        if (HD.i18n) {
+            HD.i18n.onChange(() => {
+                if (HD.ui.hosts) {
+                    HD.ui.hosts.render();
+                    HD.ui.hosts.syncHeader();
+                }
+                if (HD.ui.bento) HD.ui.bento.render();
+                if (HD.ui.sliders) HD.ui.sliders.syncFromState();
+                if (HD.ui.media) HD.ui.media.syncFromState();
+                if (HD.ui.telemetry) HD.ui.telemetry.syncFromState();
+                if (HD.ui.dpad) HD.ui.dpad.renderShortcuts();
+                // 气泡高度由文字长度决定，换语言后要重新量一次位置。
+                if (HD.ui.onboarding) HD.ui.onboarding.relayout();
+                applyBranding();
+                if (global.lucide) global.lucide.createIcons();
+            });
+        }
 
         HD.state.on((reason) => {
             if (reason === 'hosts' || reason === 'activeHost') {
@@ -623,7 +654,7 @@
             crypto:
                 global.crypto && global.crypto.subtle
                     ? 'Web Crypto'
-                    : '纯 JS 兜底（非安全上下文）',
+                    : t('纯 JS 兜底（非安全上下文）'),
         });
 
         HD.pool.bootstrap();

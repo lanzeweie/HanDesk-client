@@ -12,6 +12,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     // 日志留在内存里的上限：超出就丢最老的片段，别让 DOM 无限长。
     const LIVE_CHAR_CAP = 40000;
     // 服务端开了回执的指令失败时会「先回执、后 ACTION_FAIL」，这之间的提示去重窗口。
@@ -89,13 +94,13 @@
         pill.className = `text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
             STATUS_PILL[status] || STATUS_PILL.running
         }`;
-        pill.textContent = STATUS_TEXT[status] || status;
+        pill.textContent = t(STATUS_TEXT[status] || status);
     }
 
     function setHeader(title, subtitle) {
         const titleEl = el('receipt-title');
         const subEl = el('receipt-subtitle');
-        if (titleEl) titleEl.textContent = title || '执行输出';
+        if (titleEl) titleEl.textContent = title || t('执行输出');
         if (subEl) subEl.textContent = subtitle || '';
     }
 
@@ -141,22 +146,22 @@
         btn.classList.remove('hidden');
         btn.disabled = false;
         if (state === 'confirm') {
-            if (text) text.textContent = '确认结束';
+            if (text) text.textContent = t('确认结束');
             btn.className = KILL_CONFIRM;
             return;
         }
         if (state === 'pending') {
-            if (text) text.textContent = '正在结束…';
+            if (text) text.textContent = t('正在结束…');
             btn.disabled = true;
             btn.className = KILL_PENDING;
             killTimer = setTimeout(() => {
                 killTimer = null;
                 setKill('idle');
-                if (HD.ui.toast) HD.ui.toast.show('电脑没有回应，确认它还在线', 'warn');
+                if (HD.ui.toast) HD.ui.toast.show(t('电脑没有回应，确认它还在线'), 'warn');
             }, KILL_ACK_TIMEOUT_MS);
             return;
         }
-        if (text) text.textContent = '强制结束';
+        if (text) text.textContent = t('强制结束');
         btn.className = KILL_IDLE;
     }
 
@@ -174,7 +179,7 @@
                 .then(() => closeSheet())
                 .catch(() => {
                     setKill('idle');
-                    HD.ui.toast.show('没发出去，检查连接', 'warn');
+                    HD.ui.toast.show(t('没发出去，检查连接'), 'warn');
                 });
             return;
         }
@@ -260,7 +265,7 @@
         openRunId = session.runId;
         liveChars = 0;
         log.textContent = '';
-        setHeader(session.title || '执行输出', `开始于 ${fmtClock(session.startedAt)}`);
+        setHeader(session.title || t('执行输出'), t('开始于 {time}', { time: fmtClock(session.startedAt) }));
         setStatus(session.finished ? session.status : 'running');
         setFoot(session.summary);
         for (const chunk of session.chunks) appendChunk(chunk.stream, chunk.text);
@@ -286,7 +291,7 @@
         // 服务端拿这一帧当「受理回执」，不是结果：普通卡片的成败由 ACTION_DONE 交代，
         // 这里再弹一条就成了同一次执行说两遍。只有明确要等电脑确认的动作才给一声。
         if (payload.receipt_pending && HD.ui.toast) {
-            HD.ui.toast.show(`已启动「${payload.title || '指令'}」`, 'success');
+            HD.ui.toast.show(t('已启动「{name}」', { name: payload.title || t('指令') }), 'success');
         }
     }
 
@@ -301,7 +306,7 @@
     /** 超时有两种：久无输出（多半卡在等输入）与跑满总时长（它真的慢）。
         说清楚是哪一种，用户才知道该改命令还是该再等一会儿。 */
     function stoppedText(payload) {
-        return payload.stopped === 'idle' ? '长时间没有输出，已停掉' : '跑满时长上限，已停掉';
+        return payload.stopped === 'idle' ? t('长时间没有输出，已停掉') : t('跑满时长上限，已停掉');
     }
 
     function handleReceipt(hostId, payload) {
@@ -322,9 +327,9 @@
             session.finished = true;
             session.status = status;
             const bits = [];
-            if (payload.exit_code != null) bits.push(`退出码 ${payload.exit_code}`);
-            bits.push(`用时 ${fmtDuration(payload.duration_ms)}`);
-            bits.push(`结束于 ${fmtClock(payload.ended_at)}`);
+            if (payload.exit_code != null) bits.push(t('退出码 {code}', { code: payload.exit_code }));
+            bits.push(t('用时 {time}', { time: fmtDuration(payload.duration_ms) }));
+            bits.push(t('结束于 {time}', { time: fmtClock(payload.ended_at) }));
             summary = bits.join(' · ');
             session.summary = summary;
         }
@@ -336,14 +341,14 @@
         if (showingThisRun) {
             setStatus(status);
             setHeader(
-                payload.title || '执行回执',
+                payload.title || t('执行回执'),
                 status === 'ok'
-                    ? '已完成'
+                    ? t('已完成')
                     : status === 'timeout'
                     ? stoppedText(payload)
                     : status === 'cancelled'
-                    ? '已强制结束'
-                    : '执行失败'
+                    ? t('已强制结束')
+                    : t('执行失败')
             );
             setFoot(summary);
             setKill('hidden');
@@ -352,11 +357,13 @@
 
         if (HD.haptic) HD.haptic(status === 'ok' ? 22 : 20);
         if (HD.ui.toast && !showingThisRun) {
-            const title = payload.title || '指令';
-            if (status === 'ok') HD.ui.toast.show(`「${title}」执行完成`, 'success');
-            else if (status === 'timeout') HD.ui.toast.show(`「${title}」${stoppedText(payload)}`, 'warn');
-            else if (status === 'cancelled') HD.ui.toast.show(`「${title}」已强制结束`, 'info');
-            else HD.ui.toast.show(`「${title}」执行失败`, 'warn');
+            const title = payload.title || t('指令');
+            if (status === 'ok') HD.ui.toast.show(t('「{name}」执行完成', { name: title }), 'success');
+            else if (status === 'timeout')
+                HD.ui.toast.show(t('「{name}」{reason}', { name: title, reason: stoppedText(payload) }), 'warn');
+            else if (status === 'cancelled')
+                HD.ui.toast.show(t('「{name}」已强制结束', { name: title }), 'info');
+            else HD.ui.toast.show(t('「{name}」执行失败', { name: title }), 'warn');
         }
     }
 

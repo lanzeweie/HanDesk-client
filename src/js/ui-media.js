@@ -5,6 +5,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     function activeHost() {
         return HD.state.getActiveHost();
     }
@@ -37,7 +42,7 @@
         if (HD.haptic) HD.haptic(12);
         HD.protocol
             .sendActive('MEDIA_CTRL', { cmd }, { silent: false })
-            .catch(() => HD.ui.toast.show('设备未连接', 'warn'));
+            .catch(() => HD.ui.toast.show(t('设备未连接'), 'warn'));
     }
 
     function sendClipboard() {
@@ -45,7 +50,7 @@
         if (!input) return;
         const text = input.value.trim();
         if (!text) {
-            HD.ui.toast.show('请输入要发送的文字或链接', 'warn');
+            HD.ui.toast.show(t('请输入要发送的文字或链接'), 'warn');
             return;
         }
         if (HD.haptic) HD.haptic(12);
@@ -57,13 +62,18 @@
             .then((frame) => {
                 const length = (frame.payload || {}).length;
                 if (frame.status === 'ERROR') {
-                    HD.ui.toast.show('写入剪贴板失败', 'warn');
+                    HD.ui.toast.show(t('写入剪贴板失败'), 'warn');
                     return;
                 }
-                HD.ui.toast.show(`已发送 ${length != null ? length : text.length} 个字符到电脑剪贴板`, 'success');
+                HD.ui.toast.show(
+                    t('已发送 {count} 个字符到电脑剪贴板', {
+                        count: length != null ? length : text.length,
+                    }),
+                    'success'
+                );
                 input.value = '';
             })
-            .catch(() => HD.ui.toast.show('发送超时，请检查连接', 'warn'));
+            .catch(() => HD.ui.toast.show(t('发送超时，请检查连接'), 'warn'));
     }
 
     async function pasteFromPhone() {
@@ -73,12 +83,12 @@
             const text = await navigator.clipboard.readText();
             if (text) {
                 input.value = text;
-                HD.ui.toast.show('已填入手机剪贴板内容', 'info');
+                HD.ui.toast.show(t('已填入手机剪贴板内容'), 'info');
                 return;
             }
-            HD.ui.toast.show('手机剪贴板为空', 'info');
+            HD.ui.toast.show(t('手机剪贴板为空'), 'info');
         } catch (err) {
-            HD.ui.toast.show('无法读取手机剪贴板，请手动粘贴', 'warn');
+            HD.ui.toast.show(t('无法读取手机剪贴板，请手动粘贴'), 'warn');
         }
     }
 
@@ -92,8 +102,8 @@
         if (!title || !status) return;
 
         if (!host) {
-            title.textContent = '等待媒体会话';
-            status.textContent = '未检测到正在播放的内容';
+            title.textContent = t('等待媒体会话');
+            status.textContent = t('未检测到正在播放的内容');
             if (art && disc) {
                 art.classList.add('hidden');
                 art.removeAttribute('src');
@@ -105,8 +115,8 @@
         const track = state.trackTitle || '';
         const artist = state.trackArtist || '';
         const app = state.trackApp ? String(state.trackApp).split('!').pop() : '';
-        title.textContent = track || '未在播放';
-        status.textContent = [state.playing ? '正在播放' : '已暂停', artist, app]
+        title.textContent = track || t('未在播放');
+        status.textContent = [t(state.playing ? '正在播放' : '已暂停'), artist, app]
             .filter(Boolean)
             .join(' · ');
         if (art && disc) {

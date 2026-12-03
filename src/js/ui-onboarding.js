@@ -285,5 +285,5 @@
         global.requestAnimationFrame(show);
     }
 
-    HD.ui.onboarding = { init, show, close };
+    HD.ui.onboarding = { init, show, close, relayout: schedule };
 })(window);

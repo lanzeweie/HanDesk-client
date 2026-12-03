@@ -5,6 +5,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     // 长按多久算「要管理这台设备」而不是「切过去」。
     const LONG_PRESS_MS = 550;
     const MOVE_TOLERANCE_PX = 10;
@@ -34,7 +39,7 @@
             const status = host.online
                 ? ''
                 : `<span class="text-[11px] text-miTextSub">${
-                      host.needsRepair ? '待重配' : '离线'
+                      host.needsRepair ? t('待重配') : t('离线')
                   }</span>`;
 
             button.innerHTML = `
@@ -53,7 +58,7 @@
         addButton.id = 'btn-add-host';
         addButton.className =
             'px-3.5 py-1.5 rounded-full bg-miCard hover:bg-miBlueSoft border border-dashed border-miBorder text-xs font-medium text-miBlue flex items-center gap-1 shrink-0 active:scale-95 transition';
-        addButton.innerHTML = '<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>添加设备</span>';
+        addButton.innerHTML = `<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${t('添加设备')}</span>`;
         addButton.addEventListener('click', () => {
             if (HD.haptic) HD.haptic(10);
             HD.ui.pairing.open();
@@ -75,7 +80,7 @@
         if (HD.ui.bento) HD.ui.bento.syncOrderList();
         const host = HD.state.getActiveHost();
         HD.ui.toast.show(
-            `已切换至「${host.name}」`,
+            t('已切换至「{name}」', { name: host.name }),
             host.online ? 'success' : 'warn'
         );
     }
@@ -143,9 +148,9 @@
         const execButton = document.getElementById('confirm-sheet-exec-btn');
         if (!backdrop || !execButton) return;
 
-        if (title) title.textContent = `移除「${host.name}」？`;
-        if (desc) desc.textContent = '这台手机会删掉它的配对密钥并断开连接，下次要用得重新扫码。';
-        execButton.textContent = '移除';
+        if (title) title.textContent = t('移除「{name}」？', { name: host.name });
+        if (desc) desc.textContent = t('这台手机会删掉它的配对密钥并断开连接，下次要用得重新扫码。');
+        execButton.textContent = t('移除');
         execButton.onclick = () => {
             HD.ui.bento.closeConfirmSheet();
             if (HD.haptic) HD.haptic(20);
@@ -165,7 +170,7 @@
         HD.ui.bento.render();
         // 删掉的可能是当前这台：新的当前主机要重新拉一次自己的列表。
         HD.ui.bento.syncOrderList();
-        HD.ui.toast.show(`已移除「${host.name}」`, 'success');
+        HD.ui.toast.show(t('已移除「{name}」', { name: host.name }), 'success');
     }
 
     function syncAll() {
@@ -211,7 +216,7 @@
             } else {
                 offlineBanner.classList.remove('hidden');
                 const label = document.getElementById('offline-host-ip');
-                if (label) label.textContent = '点右侧重新连接';
+                if (label) label.textContent = t('点右侧重新连接');
             }
         }
     }

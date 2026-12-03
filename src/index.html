@@ -12,7 +12,7 @@
     <!-- CSP：与 src-tauri/tauri.conf.json 里的那条逐字一致。
          同源真实文件（hash-core.js / pbkdf2-worker.js）走 'self'，所以 worker 不能用 blob:。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss: http: https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
-    <title>HanDeck · 桌面智能遥控器</title>
+    <title data-i18n>HanDeck · 桌面智能遥控器</title>
 
     <!-- 启动开屏：内联在 head，且排在任何 CDN 资源之前。
          窗口一创建就能拿到底色和图片，HTML 解析到这里就已生效，不会先白一下。 -->
@@ -80,7 +80,7 @@
             <!-- 标题 + 版本号整块是「关于与外观」的入口：右侧 › 只负责说这里能点，
                  热区 44px 起，按压给一层 miMute 底。 -->
             <h1 class="min-w-0 flex-1">
-                <button id="btn-about" type="button" title="关于与外观"
+                <button id="btn-about" type="button" title="关于与外观" data-i18n-title
                     class="block w-full min-h-[44px] -my-1.5 -ml-1.5 py-1.5 pl-1.5 pr-2 rounded-[14px] bg-transparent text-left transition active:bg-miMute active:opacity-90">
                     <span class="flex items-center gap-1.5 min-w-0">
                         <span id="header-title" class="text-[15px] font-bold tracking-tight text-miTextMain leading-none truncate">HanDeck</span>
@@ -95,7 +95,7 @@
             </h1>
 
             <div class="flex items-center gap-1.5">
-                <button id="btn-open-debug" title="查看加密通信报文" class="w-8 h-8 rounded-full bg-miCard hover:bg-miHover border border-miBorder shadow-sm text-miTextSub hover:text-miTextMain active:scale-95 transition flex items-center justify-center relative">
+                <button id="btn-open-debug" title="查看加密通信报文" data-i18n-title class="w-8 h-8 rounded-full bg-miCard hover:bg-miHover border border-miBorder shadow-sm text-miTextSub hover:text-miTextMain active:scale-95 transition flex items-center justify-center relative">
                     <i data-lucide="file-code-2" class="w-3.5 h-3.5"></i>
                     <span id="ws-packet-badge" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-miGreen transition-transform"></span>
                 </button>
@@ -117,11 +117,11 @@
                     <i data-lucide="wifi-off" class="w-5 h-5"></i>
                 </div>
                 <div>
-                    <div class="text-[13px] font-semibold text-miTextMain">当前设备未连接</div>
-                    <div class="text-[11px] text-miTextSub mt-0.5" id="offline-host-ip">点右侧重新连接</div>
+                    <div class="text-[13px] font-semibold text-miTextMain" data-i18n>当前设备未连接</div>
+                    <div class="text-[11px] text-miTextSub mt-0.5" id="offline-host-ip" data-i18n>点右侧重新连接</div>
                 </div>
             </div>
-            <button id="btn-reconnect" class="px-3.5 py-2 rounded-full bg-miBlue hover:brightness-95 text-white font-medium text-xs active:scale-95 transition shrink-0 shadow-sm">
+            <button id="btn-reconnect" class="px-3.5 py-2 rounded-full bg-miBlue hover:brightness-95 text-white font-medium text-xs active:scale-95 transition shrink-0 shadow-sm" data-i18n>
                 立即连接
             </button>
         </div>
@@ -179,12 +179,12 @@
                     <!-- 前景内容层 -->
                     <div class="relative z-10 h-full p-3.5 flex flex-col justify-between pointer-events-none">
                         <div class="flex items-start justify-between">
-                            <button type="button" data-action="mute" class="js-mute-btn pointer-events-auto w-8 h-8 -ml-1 -mt-1 rounded-full flex items-center justify-center text-miBlue hover:bg-miBlue/10 active:scale-90 transition" title="切换静音">
+                            <button type="button" data-action="mute" class="js-mute-btn pointer-events-auto w-8 h-8 -ml-1 -mt-1 rounded-full flex items-center justify-center text-miBlue hover:bg-miBlue/10 active:scale-90 transition" title="切换静音" data-i18n-title>
                                 <span class="js-vol-icon inline-flex text-miBlue"><svg xmlns="http://www.w3.org/2000/svg" class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"></path><path d="M16 9a5 5 0 0 1 0 6"></path><path d="M19.364 18.364a9 9 0 0 0 0-12.728"></path></svg></span>
                             </button>
                         </div>
                         <div class="flex items-baseline justify-between">
-                            <span class="text-[12px] font-medium text-miTextSub">音量</span>
+                            <span class="text-[12px] font-medium text-miTextSub" data-i18n>音量</span>
                             <span class="js-val text-[18px] font-bold tracking-tight text-miTextMain tabular-nums leading-none">--%</span>
                         </div>
                     </div>
@@ -204,7 +204,7 @@
                             </div>
                         </div>
                         <div class="flex items-baseline justify-between">
-                            <span class="text-[12px] font-medium text-miTextSub">亮度</span>
+                            <span class="text-[12px] font-medium text-miTextSub" data-i18n>亮度</span>
                             <span class="js-val text-[18px] font-bold tracking-tight text-miTextMain tabular-nums leading-none">--%</span>
                         </div>
                     </div>
@@ -233,21 +233,21 @@
                         <div class="flex items-center gap-1.5 min-w-0">
                             <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-miCard/80 backdrop-blur-md border border-miBorder shadow-sm pointer-events-none shrink-0">
                                 <span id="pad-status-dot" class="w-1.5 h-1.5 rounded-full bg-miBlue shrink-0"></span>
-                                <span id="pad-mode-label" class="text-[11px] font-medium text-miTextSub truncate">触摸板</span>
+                                <span id="pad-mode-label" class="text-[11px] font-medium text-miTextSub truncate" data-i18n>触摸板</span>
                             </div>
-                            <button id="btn-toggle-pad" type="button" title="临时禁用触摸板手势"
+                            <button id="btn-toggle-pad" type="button" title="临时禁用触摸板手势" data-i18n-title
                                 class="h-8 px-2.5 rounded-full bg-miCard/90 hover:bg-miCard border border-miBorder shadow-sm text-[11px] font-medium text-miTextMain active:scale-95 transition flex items-center gap-1 shrink-0">
                                 <i data-lucide="power" id="icon-pad-power" class="w-3.5 h-3.5"></i>
-                                <span id="text-pad-power">禁用</span>
+                                <span id="text-pad-power" data-i18n>禁用</span>
                             </button>
                         </div>
 
                         <div class="flex items-center gap-1.5 shrink-0">
                             <button id="btn-switch-dpad" class="h-8 px-2.5 rounded-full bg-miCard/90 hover:bg-miCard border border-miBorder shadow-sm text-[11px] font-medium text-miTextMain active:scale-95 transition flex items-center gap-1.5">
                                 <i data-lucide="gamepad" id="icon-pad-mode" class="w-3.5 h-3.5 text-miBlue"></i>
-                                <span id="text-pad-mode">快捷键</span>
+                                <span id="text-pad-mode" data-i18n>快捷键</span>
                             </button>
-                            <button id="btn-expand-pad" title="放大操作区" class="w-8 h-8 rounded-full bg-miCard/90 hover:bg-miCard border border-miBorder shadow-sm text-miTextSub active:scale-95 transition flex items-center justify-center">
+                            <button id="btn-expand-pad" title="放大操作区" data-i18n-title class="w-8 h-8 rounded-full bg-miCard/90 hover:bg-miCard border border-miBorder shadow-sm text-miTextSub active:scale-95 transition flex items-center justify-center">
                                 <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
                             </button>
                         </div>
@@ -258,10 +258,10 @@
                         <div class="w-12 h-12 rounded-full border border-miBorder bg-miCard/40 flex items-center justify-center">
                             <i data-lucide="mouse-pointer-2" class="w-4 h-4 text-miTextSub"></i>
                         </div>
-                        <span id="trackpad-hint-text" class="mt-2.5 px-2 text-center text-[11px] text-miTextSub font-normal tracking-wide leading-relaxed">
+                        <span id="trackpad-hint-text" class="mt-2.5 px-2 text-center text-[11px] text-miTextSub font-normal tracking-wide leading-relaxed" data-i18n>
                             单指移动 · 轻点左键 · 双指滚动 · 双指轻点右键
                         </span>
-                        <span id="trackpad-hint-sub" class="mt-1 text-[10px] text-miTextFaint">长按拖拽框选 · 双击后滑动锁定拖拽</span>
+                        <span id="trackpad-hint-sub" class="mt-1 text-[10px] text-miTextFaint" data-i18n>长按拖拽框选 · 双击后滑动锁定拖拽</span>
                     </div>
 
                     <!-- 模式 2：方向盘（固定不滚动）+ 气泡快捷键（独立滚动） -->
@@ -286,7 +286,7 @@
                             </div>
                             <div class="mt-1 flex items-center gap-1 text-[9px] leading-none text-miTextSub">
                                 <i data-lucide="chevrons-down" class="w-3 h-3"></i>
-                                <span>下滑查看更多快捷键</span>
+                                <span data-i18n>下滑查看更多快捷键</span>
                             </div>
                         </div>
 
@@ -304,8 +304,8 @@
                             <img id="media-art" class="hidden w-full h-full object-cover" alt="">
                         </div>
                         <div class="truncate">
-                            <div class="text-[13px] font-semibold text-miTextMain truncate" id="media-title">等待媒体会话</div>
-                            <div class="text-[11px] text-miTextSub mt-0.5" id="media-status">未检测到正在播放的内容</div>
+                            <div class="text-[13px] font-semibold text-miTextMain truncate" id="media-title" data-i18n>等待媒体会话</div>
+                            <div class="text-[11px] text-miTextSub mt-0.5" id="media-status" data-i18n>未检测到正在播放的内容</div>
                         </div>
                     </div>
 
@@ -323,9 +323,9 @@
                 </div>
 
                 <div class="flex items-center gap-2 bg-miFill rounded-full p-1 pl-3.5 border border-transparent focus-within:border-miBlue/40 focus-within:bg-miCard transition">
-                    <input type="text" id="clipboard-input" placeholder="发送文字或链接到电脑剪贴板..."
+                    <input type="text" id="clipboard-input" placeholder="发送文字或链接到电脑剪贴板..." data-i18n-placeholder
                         class="flex-1 bg-transparent text-xs text-miTextMain placeholder-miTextSub focus:outline-none">
-                    <button id="btn-paste-phone" title="读取手机剪贴板" class="w-7 h-7 rounded-full hover:bg-miHover flex items-center justify-center text-miTextSub transition shrink-0">
+                    <button id="btn-paste-phone" title="读取手机剪贴板" data-i18n-title class="w-7 h-7 rounded-full hover:bg-miHover flex items-center justify-center text-miTextSub transition shrink-0">
                         <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
                     </button>
                     <button id="btn-send-clipboard" class="w-8 h-8 rounded-full bg-miBlue hover:brightness-95 text-white flex items-center justify-center active:scale-90 transition shrink-0 shadow-sm">
@@ -343,8 +343,8 @@
             </div>
             <div id="bento-empty" class="hidden rounded-[22px] bg-miCard border border-miBorder/80 shadow-mi-card p-6 text-center">
                 <i data-lucide="layout-grid" class="w-6 h-6 text-miTextFaint mx-auto mb-2"></i>
-                <p class="text-xs text-miTextSub">这台电脑还没有配置自定指令</p>
-                <p class="text-[11px] text-miTextSub mt-1">在电脑托盘打开编辑器 → 自定指令 → 保存</p>
+                <p class="text-xs text-miTextSub" data-i18n>这台电脑还没有配置自定指令</p>
+                <p class="text-[11px] text-miTextSub mt-1" data-i18n>在电脑托盘打开编辑器 → 自定指令 → 保存</p>
             </div>
         </section>
 
@@ -355,11 +355,11 @@
         <nav class="pointer-events-auto max-w-[320px] mx-auto bg-miCard/95 backdrop-blur-md p-1.5 rounded-full border border-miBorder shadow-mi-float grid grid-cols-2 gap-1">
             <button id="tab-btn-trackpad" class="h-10 rounded-full bg-miBlue text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-sm shadow-blue-500/20">
                 <i data-lucide="mouse-pointer-2" class="w-3.5 h-3.5"></i>
-                <span>内置命令</span>
+                <span data-i18n>内置命令</span>
             </button>
             <button id="tab-btn-matrix" class="h-10 rounded-full text-miTextSub hover:text-miTextMain font-medium text-xs flex items-center justify-center gap-1.5 transition">
                 <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
-                <span>自定指令</span>
+                <span data-i18n>自定指令</span>
                 <span id="matrix-count-badge" class="px-1.5 py-0.5 rounded-full bg-miMute text-miTextSub text-[10px] font-semibold">0</span>
             </button>
         </nav>
@@ -369,13 +369,13 @@
     <div id="pairing-modal" class="hidden fixed inset-0 z-50 mi-scrim flex items-center justify-center p-4">
         <div class="w-full max-w-[375px] bg-miCard rounded-[28px] p-5 shadow-2xl border border-miBorder flex flex-col gap-4 max-h-[92vh] overflow-y-auto no-scrollbar">
             <div class="flex items-start justify-between">
-                <h3 class="text-base font-bold text-miTextMain">添加电脑</h3>
+                <h3 class="text-base font-bold text-miTextMain" data-i18n>添加电脑</h3>
                 <button id="btn-close-pairing" class="w-8 h-8 rounded-full bg-miFill hover:bg-miHover flex items-center justify-center text-miTextSub transition">
                     <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
             </div>
 
-            <p id="pair-hint" class="text-xs text-miTextSub leading-relaxed">
+            <p id="pair-hint" class="text-xs text-miTextSub leading-relaxed" data-i18n>
                 电脑右下角托盘点「配对新手机」，把二维码扫出来的整段文字粘到下面。
             </p>
 
@@ -383,38 +383,38 @@
             <button id="btn-scan-qr" type="button"
                 class="hidden w-full h-11 rounded-full bg-miBlue hover:brightness-95 text-white text-sm font-semibold active:scale-95 transition shadow-sm shadow-blue-500/25 items-center justify-center gap-2">
                 <i data-lucide="scan-line" class="w-4 h-4"></i>
-                <span>扫码配对</span>
+                <span data-i18n>扫码配对</span>
             </button>
 
             <input id="pair-link-input" type="text" autocomplete="off" spellcheck="false"
-                placeholder="粘贴扫码结果"
+                placeholder="粘贴扫码结果" data-i18n-placeholder
                 class="w-full h-11 px-3 rounded-2xl bg-miFill border border-transparent focus:border-miBlue focus:bg-miCard text-[11px] font-mono text-miTextMain placeholder-miTextSub focus:outline-none transition">
 
             <div class="grid grid-cols-2 gap-3">
                 <button id="btn-paste-pair-link" class="h-11 rounded-full bg-miFill hover:bg-miHover text-xs font-semibold text-miTextMain active:scale-95 transition flex items-center justify-center gap-1.5">
                     <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
-                    <span>读剪贴板</span>
+                    <span data-i18n>读剪贴板</span>
                 </button>
                 <button id="btn-parse-pair-link" class="h-11 rounded-full bg-miBlue hover:brightness-95 text-white text-xs font-semibold active:scale-95 transition shadow-sm shadow-blue-500/25 flex items-center justify-center gap-1.5">
                     <i data-lucide="link" class="w-3.5 h-3.5"></i>
-                    <span>连接</span>
+                    <span data-i18n>连接</span>
                 </button>
             </div>
 
-            <button id="btn-toggle-pin" class="self-start text-[11px] font-medium text-miTextSub hover:text-miTextMain transition">
+            <button id="btn-toggle-pin" class="self-start text-[11px] font-medium text-miTextSub hover:text-miTextMain transition" data-i18n>
                 改用 6 位口令
             </button>
 
             <div id="pin-form" class="hidden flex-col gap-3">
                 <div class="grid grid-cols-5 gap-2.5">
                     <div class="col-span-3">
-                        <label class="block text-[11px] font-medium text-miTextSub mb-1">电脑 IP</label>
+                        <label class="block text-[11px] font-medium text-miTextSub mb-1" data-i18n>电脑 IP</label>
                         <input id="pair-host-ip" type="text" inputmode="decimal" autocomplete="off"
                             placeholder="192.168.1.105"
                             class="w-full h-11 px-3 rounded-2xl bg-miFill border border-transparent focus:border-miBlue focus:bg-miCard text-xs font-medium text-miTextMain placeholder-miTextSub focus:outline-none transition">
                     </div>
                     <div class="col-span-2">
-                        <label class="block text-[11px] font-medium text-miTextSub mb-1">6 位口令</label>
+                        <label class="block text-[11px] font-medium text-miTextSub mb-1" data-i18n>6 位口令</label>
                         <input id="pair-pin-input" type="tel" maxlength="6" inputmode="numeric" autocomplete="off"
                             placeholder="123456"
                             class="w-full h-11 px-2 text-center rounded-2xl bg-miFill border border-transparent focus:border-miBlue focus:bg-miCard text-sm font-bold tracking-[0.2em] text-miBlue placeholder-miTextFaint focus:outline-none transition">
@@ -424,11 +424,11 @@
                 <button id="btn-scan-lan" type="button"
                     class="hidden w-full h-11 rounded-full bg-miFill hover:bg-miHover text-xs font-semibold text-miTextMain active:scale-95 transition items-center justify-center gap-1.5">
                     <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
-                    <span class="js-scan-label">扫描局域网</span>
+                    <span class="js-scan-label" data-i18n>扫描局域网</span>
                 </button>
                 <button id="btn-start-pair" class="h-11 rounded-full bg-miBlue hover:brightness-95 text-white text-xs font-semibold active:scale-95 transition shadow-sm shadow-blue-500/25 flex items-center justify-center gap-1.5">
                     <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                    <span>用口令连接</span>
+                    <span data-i18n>用口令连接</span>
                 </button>
             </div>
 
@@ -445,15 +445,15 @@
                     <i data-lucide="alert-circle" class="w-6 h-6"></i>
                 </div>
                 <div>
-                    <h4 class="text-[15px] font-bold text-miTextMain" id="confirm-sheet-title">确认执行此操作？</h4>
-                    <p class="text-xs text-miTextSub mt-0.5 leading-relaxed" id="confirm-sheet-desc">此操作将直接作用于目标电脑，请确认当前没有未保存的工作。</p>
+                    <h4 class="text-[15px] font-bold text-miTextMain" id="confirm-sheet-title" data-i18n>确认执行此操作？</h4>
+                    <p class="text-xs text-miTextSub mt-0.5 leading-relaxed" id="confirm-sheet-desc" data-i18n>此操作将直接作用于目标电脑，请确认当前没有未保存的工作。</p>
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-3 mt-1">
-                <button id="btn-confirm-cancel" class="h-11 rounded-full bg-miFill hover:bg-miHover text-xs font-semibold text-miTextMain active:scale-95 transition">
+                <button id="btn-confirm-cancel" class="h-11 rounded-full bg-miFill hover:bg-miHover text-xs font-semibold text-miTextMain active:scale-95 transition" data-i18n>
                     取消
                 </button>
-                <button id="confirm-sheet-exec-btn" class="h-11 rounded-full bg-miRedSolid hover:brightness-95 text-white text-xs font-semibold active:scale-95 transition shadow-sm shadow-red-500/25">
+                <button id="confirm-sheet-exec-btn" class="h-11 rounded-full bg-miRedSolid hover:brightness-95 text-white text-xs font-semibold active:scale-95 transition shadow-sm shadow-red-500/25" data-i18n>
                     确认执行
                 </button>
             </div>
@@ -470,16 +470,16 @@
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-1.5 min-w-0">
-                            <h4 id="receipt-title" class="text-[14px] font-semibold text-miTextMain truncate">执行输出</h4>
+                            <h4 id="receipt-title" class="text-[14px] font-semibold text-miTextMain truncate" data-i18n>执行输出</h4>
                             <span id="receipt-status" class="hidden"></span>
                             <button id="btn-kill-run" type="button" class="hidden h-5 px-2 rounded-full bg-miRedSoft hover:bg-miRed/15 text-miRed border border-miRed/30 text-[10px] font-semibold inline-flex items-center gap-1 shrink-0 active:scale-95 transition">
                                 <span class="js-kill-dot w-1.5 h-1.5 rounded-[1px] bg-current"></span>
-                                <span class="js-kill-text">强制结束</span>
+                                <span class="js-kill-text" data-i18n>强制结束</span>
                             </button>
                         </div>
                         <p id="receipt-subtitle" class="text-[11px] text-miTextSub mt-0.5 truncate"></p>
                     </div>
-                    <button id="btn-close-receipt" title="关闭" class="w-8 h-8 -mr-1 rounded-full bg-miFill hover:bg-miHover flex items-center justify-center text-miTextSub transition shrink-0">
+                    <button id="btn-close-receipt" title="关闭" data-i18n-title class="w-8 h-8 -mr-1 rounded-full bg-miFill hover:bg-miHover flex items-center justify-center text-miTextSub transition shrink-0">
                         <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                 </div>
@@ -497,11 +497,11 @@
             <div class="px-5 py-3.5 border-b border-miBorder flex items-center justify-between bg-miCard">
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-miGreen mi-dot-pulse"></span>
-                    <span class="text-xs font-bold text-miTextMain">实时加密通信报文</span>
+                    <span class="text-xs font-bold text-miTextMain" data-i18n>实时加密通信报文</span>
                     <span class="text-[10px] px-2 py-0.5 rounded-full bg-miFill text-miTextSub font-medium">HMAC-SHA256</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button id="btn-clear-logs" class="px-2.5 py-1 rounded-full bg-miFill text-[11px] font-medium text-miTextSub hover:text-miTextMain">清空</button>
+                    <button id="btn-clear-logs" class="px-2.5 py-1 rounded-full bg-miFill text-[11px] font-medium text-miTextSub hover:text-miTextMain" data-i18n>清空</button>
                     <button id="btn-close-debug" class="w-7 h-7 rounded-full bg-miFill flex items-center justify-center text-miTextSub hover:text-miTextMain">
                         <i data-lucide="chevron-down" class="w-4 h-4"></i>
                     </button>
@@ -524,11 +524,11 @@
                         <i data-lucide="download" class="w-5 h-5"></i>
                     </div>
                     <div class="min-w-0">
-                        <h3 id="update-title" class="text-[15px] font-bold text-miTextMain leading-tight truncate">发现新版本</h3>
+                        <h3 id="update-title" class="text-[15px] font-bold text-miTextMain leading-tight truncate" data-i18n>发现新版本</h3>
                         <p id="update-version" class="mt-1 text-[10px] font-mono text-miTextSub leading-none tabular-nums truncate"></p>
                     </div>
                 </div>
-                <button id="btn-close-update" title="关闭" class="w-8 h-8 -mr-1 rounded-full bg-miFill hover:bg-miHover flex items-center justify-center text-miTextSub transition shrink-0">
+                <button id="btn-close-update" title="关闭" data-i18n-title class="w-8 h-8 -mr-1 rounded-full bg-miFill hover:bg-miHover flex items-center justify-center text-miTextSub transition shrink-0">
                     <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
             </div>
@@ -538,13 +538,13 @@
             <div id="update-actions" class="grid grid-cols-2 gap-3">
                 <button id="btn-update-download" class="h-11 rounded-full bg-miBlue hover:brightness-95 text-white text-xs font-semibold active:scale-95 transition shadow-sm shadow-blue-500/25 flex items-center justify-center gap-1.5">
                     <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                    <span>前往下载</span>
+                    <span data-i18n>前往下载</span>
                 </button>
-                <button id="btn-update-skip" class="h-11 rounded-full bg-miFill hover:bg-miHover text-xs font-semibold text-miTextMain active:scale-95 transition">
+                <button id="btn-update-skip" class="h-11 rounded-full bg-miFill hover:bg-miHover text-xs font-semibold text-miTextMain active:scale-95 transition" data-i18n>
                     跳过本次版本
                 </button>
             </div>
-            <button id="btn-update-dismiss" style="display: none" class="h-11 rounded-full bg-miFill hover:bg-miHover text-xs font-semibold text-miTextMain active:scale-95 transition">
+            <button id="btn-update-dismiss" style="display: none" class="h-11 rounded-full bg-miFill hover:bg-miHover text-xs font-semibold text-miTextMain active:scale-95 transition" data-i18n>
                 关闭
             </button>
         </div>
@@ -554,7 +554,7 @@
     <!-- 遮罩自己一层（#about-modal::before），抽屉自己滑，两者互不拖累。
          关闭按钮、遮罩、下拉都只是「退出」，真正的设置在中间那段。 -->
     <div id="about-modal" class="hidden fixed inset-0 z-50 flex items-end justify-center">
-        <div id="about-sheet" role="dialog" aria-label="关于与外观"
+        <div id="about-sheet" role="dialog" aria-label="关于与外观" data-i18n-aria
             class="relative w-full max-w-[420px] max-h-[88%] bg-miCard border-t border-miBorder rounded-t-[30px] flex flex-col gap-3.5 px-4 pt-1 pb-[calc(env(safe-area-inset-bottom,0px)+18px)] overflow-y-auto no-scrollbar">
 
             <div id="about-grab" class="flex justify-center py-1.5 cursor-grab touch-none">
@@ -569,52 +569,61 @@
                         <p id="about-version" class="mt-1 text-[10px] font-mono text-miTextSub leading-none tabular-nums"></p>
                     </div>
                 </div>
-                <button id="btn-close-about" title="关闭" class="w-8 h-8 -mr-1 rounded-full bg-miFill hover:bg-miHover flex items-center justify-center text-miTextSub transition shrink-0">
+                <button id="btn-close-about" title="关闭" data-i18n-title class="w-8 h-8 -mr-1 rounded-full bg-miFill hover:bg-miHover flex items-center justify-center text-miTextSub transition shrink-0">
                     <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
             </div>
 
-            <p class="text-[11px] text-miTextSub leading-relaxed">躺在床上的电脑遥控器。手机和电脑在同一局域网内直连，不经过云端。</p>
+            <p class="text-[11px] text-miTextSub leading-relaxed" data-i18n>躺在床上的电脑遥控器。手机和电脑在同一局域网内直连，不经过云端。</p>
 
             <div>
-                <div class="text-[11px] font-medium text-miTextSub mb-2">外观</div>
+                <div class="text-[11px] font-medium text-miTextSub mb-2" data-i18n>外观</div>
                 <div id="seg-theme" class="grid grid-cols-3 gap-1 p-1 rounded-full bg-miFill">
-                    <button type="button" data-pref="system" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition">跟随系统</button>
-                    <button type="button" data-pref="light" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition">浅色</button>
-                    <button type="button" data-pref="dark" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition">深色</button>
+                    <button type="button" data-pref="system" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition" data-i18n>跟随系统</button>
+                    <button type="button" data-pref="light" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition" data-i18n>浅色</button>
+                    <button type="button" data-pref="dark" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition" data-i18n>深色</button>
+                </div>
+            </div>
+
+            <div>
+                <div class="text-[11px] font-medium text-miTextSub mb-2" data-i18n>语言</div>
+                <div id="seg-lang" class="grid grid-cols-3 gap-1 p-1 rounded-full bg-miFill">
+                    <button type="button" data-lang="system" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition" data-i18n>跟随系统</button>
+                    <button type="button" data-lang="zh" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition" data-i18n>中文</button>
+                    <button type="button" data-lang="en" class="mi-seg-btn h-[30px] rounded-full text-[11px] font-medium text-miTextSub transition">English</button>
                 </div>
             </div>
 
             <div class="rounded-2xl border border-miBorder bg-miFillSoft px-3.5">
                 <div class="flex items-center justify-between gap-3 min-h-[40px]">
-                    <span class="text-[11px] text-miTextSub shrink-0">当前设备</span>
+                    <span class="text-[11px] text-miTextSub shrink-0" data-i18n>当前设备</span>
                     <span class="flex items-center gap-1.5 min-w-0 text-[12px] font-semibold text-miTextMain">
-                        <span id="about-device-name" class="truncate">暂无设备</span>
+                        <span id="about-device-name" class="truncate" data-i18n>暂无设备</span>
                         <span id="about-device-dot" class="hidden w-1.5 h-1.5 rounded-full bg-miGreen shrink-0"></span>
                         <span id="about-device-state" class="hidden text-[11px] font-medium text-miTextSub"></span>
                     </span>
                 </div>
                 <div class="h-px bg-miBorder"></div>
                 <div class="flex items-center justify-between gap-3 min-h-[40px]">
-                    <span class="text-[11px] text-miTextSub">客户端版本</span>
+                    <span class="text-[11px] text-miTextSub" data-i18n>客户端版本</span>
                     <span id="about-app-version" class="text-[11px] font-mono font-medium text-miTextMain tabular-nums">--</span>
                 </div>
                 <div class="h-px bg-miBorder"></div>
                 <div class="flex items-center justify-between gap-3 min-h-[40px]">
-                    <span class="text-[11px] text-miTextSub">服务端版本</span>
+                    <span class="text-[11px] text-miTextSub" data-i18n>服务端版本</span>
                     <span id="about-host-version" class="text-[11px] font-mono font-medium text-miTextMain tabular-nums">--</span>
                 </div>
                 <div class="h-px bg-miBorder"></div>
                 <div class="flex items-center justify-between gap-3 min-h-[40px] min-w-0">
-                    <span class="text-[11px] text-miTextSub shrink-0">联系邮箱</span>
-                    <button id="btn-copy-mail" title="复制邮箱" class="text-[11px] font-mono text-miTextMain hover:text-miBlue active:scale-95 transition truncate">lanzeweie@foxmail.com</button>
+                    <span class="text-[11px] text-miTextSub shrink-0" data-i18n>联系邮箱</span>
+                    <button id="btn-copy-mail" title="复制邮箱" data-i18n-title class="text-[11px] font-mono text-miTextMain hover:text-miBlue active:scale-95 transition truncate">lanzeweie@foxmail.com</button>
                 </div>
             </div>
 
             <button id="btn-check-update" type="button"
                 class="w-full h-10 rounded-full bg-miFill hover:bg-miHover text-[12px] font-semibold text-miTextMain flex items-center justify-center gap-1.5 active:scale-[0.98] transition">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                <span>检查更新</span>
+                <span data-i18n>检查更新</span>
             </button>
 
             <button id="btn-open-github" type="button" class="w-full h-11 rounded-full bg-miSolid hover:brightness-110 text-miSolidText text-xs font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition">
@@ -637,44 +646,47 @@
         <div class="tutorial-bubble is-hidden" data-bubble="version" data-side="right">
             <div class="tutorial-head">
                 <span class="tutorial-icon tutorial-icon-blue"><i data-lucide="settings"></i></span>
-                <span class="tutorial-title">关于与外观</span>
+                <span class="tutorial-title" data-i18n>关于与外观</span>
             </div>
-            <p class="tutorial-text">点标题打开关于：切换浅色/深色、看设备与版本、检查更新。</p>
+            <p class="tutorial-text" data-i18n>点标题打开关于：切换浅色/深色、看设备与版本、检查更新。</p>
             <span class="tutorial-arrow"></span>
         </div>
 
         <div class="tutorial-bubble is-hidden" data-bubble="add" data-side="bottom">
             <div class="tutorial-head">
                 <span class="tutorial-icon tutorial-icon-blue"><i data-lucide="plus"></i></span>
-                <span class="tutorial-title">添加设备</span>
+                <span class="tutorial-title" data-i18n>添加设备</span>
             </div>
-            <p class="tutorial-text">点它会弹出配对窗口。电脑右下角托盘图标右键「配对新手机」，扫码或记下 6 位口令，回来填进去。</p>
+            <p class="tutorial-text" data-i18n>点它会弹出配对窗口。电脑右下角托盘图标右键「配对新手机」，扫码或记下 6 位口令，回来填进去。</p>
             <span class="tutorial-arrow"></span>
         </div>
 
         <div class="tutorial-bubble is-hidden" data-bubble="matrix" data-side="top">
             <div class="tutorial-head">
                 <span class="tutorial-icon tutorial-icon-green"><i data-lucide="layout-grid"></i></span>
-                <span class="tutorial-title">自定指令</span>
+                <span class="tutorial-title" data-i18n>自定指令</span>
             </div>
-            <p class="tutorial-text">托盘右键「打开编辑器」把命令做成卡片，手机上就多一个按钮：</p>
+            <p class="tutorial-text" data-i18n>托盘右键「打开编辑器」把命令做成卡片，手机上就多一个按钮：</p>
             <ul class="tutorial-list">
-                <li>锁屏、睡眠、关机、重启</li>
-                <li>打开电脑里的任意程序</li>
-                <li>跑脚本，输出实时传回手机</li>
-                <li>开关和滑块也能做成卡片</li>
-                <li>危险动作强制二次确认</li>
+                <li data-i18n>锁屏、睡眠、关机、重启</li>
+                <li data-i18n>打开电脑里的任意程序</li>
+                <li data-i18n>跑脚本，输出实时传回手机</li>
+                <li data-i18n>开关和滑块也能做成卡片</li>
+                <li data-i18n>危险动作强制二次确认</li>
             </ul>
             <span class="tutorial-arrow"></span>
         </div>
 
-        <button id="btn-tutorial-done" type="button">我已经了解啦</button>
+        <button id="btn-tutorial-done" type="button" data-i18n>我已经了解啦</button>
     </div>
 
 </div>
 
 <!-- ==================== 模块加载顺序（无构建，普通 script） ==================== -->
-<!-- hash-core.js 必须排在 auth.js 之前：PBKDF2 的纯 JS 实现在那里 -->
+<!-- i18n 必须最先到：后面每个模块在渲染时都要调 HD.i18n.t()。
+     hash-core.js 必须排在 auth.js 之前：PBKDF2 的纯 JS 实现在那里 -->
+<script src="js/i18n-en.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/hash-core.js"></script>
 <script src="js/state.js"></script>
 <script src="js/store.js"></script>

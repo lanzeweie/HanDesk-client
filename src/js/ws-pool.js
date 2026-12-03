@@ -4,6 +4,11 @@
 
     const HD = (global.HanDeck = global.HanDeck || {});
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     const PING_INTERVAL_MS = 15000;
     const PONG_TIMEOUT_MS = 5000;
     const MAX_PONG_MISS = 2;
@@ -194,7 +199,7 @@
                 .catch(() => {});
             if (HD.ui && HD.ui.toast) {
                 const isActive = HD.state.getActiveHost()?.id === host.id;
-                if (isActive) HD.ui.toast.show(`已连接「${host.name}」`, 'success');
+                if (isActive) HD.ui.toast.show(t('已连接「{name}」', { name: host.name }), 'success');
             }
             return;
         }
@@ -205,7 +210,7 @@
                 HD.state.patchHost(host.id, { online: false, needsRepair: true, connectionState: 'disconnected' });
                 session(host.id).manualClose = true;
                 if (HD.ui && HD.ui.toast) {
-                    HD.ui.toast.show('这台电脑已解除授权，请重新配对', 'warn');
+                    HD.ui.toast.show(t('这台电脑已解除授权，请重新配对'), 'warn');
                 }
                 if (HD.ui && HD.ui.hosts) HD.ui.hosts.render();
                 return;
@@ -213,7 +218,7 @@
             if (code === AUTH_HMAC_MISMATCH) {
                 HD.state.patchHost(host.id, { online: false, needsRepair: true });
                 session(host.id).manualClose = true;
-                if (HD.ui && HD.ui.toast) HD.ui.toast.show('鉴权失败，会话密钥不一致，请重新配对', 'warn');
+                if (HD.ui && HD.ui.toast) HD.ui.toast.show(t('鉴权失败，会话密钥不一致，请重新配对'), 'warn');
                 return;
             }
             return;
@@ -222,7 +227,7 @@
         if (type === 'SERVER_CLOSING') {
             session(host.id).manualClose = true;
             HD.state.patchHost(host.id, { online: false, connectionState: 'disconnected' });
-            if (HD.ui && HD.ui.toast) HD.ui.toast.show('电脑端已下线', 'warn');
+            if (HD.ui && HD.ui.toast) HD.ui.toast.show(t('电脑端已下线'), 'warn');
             if (HD.ui && HD.ui.hosts) HD.ui.hosts.render();
             return;
         }

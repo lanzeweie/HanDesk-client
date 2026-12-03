@@ -4,6 +4,11 @@
 
     const HD = (global.HanDeck = global.HanDeck || {});
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     const DEFAULT_TIMEOUT_MS = 6000;
     const LOG_LIMIT = 35;
     // 高频帧按协议豁免签名（服务端也跳过校验），省掉手机端密集 HMAC。
@@ -48,7 +53,7 @@
             entry.timer = setTimeout(() => {
                 const index = waiters.indexOf(entry);
                 if (index !== -1) waiters.splice(index, 1);
-                reject(new Error('等待回执超时'));
+                reject(new Error(t('等待回执超时')));
             }, timeout);
             waiters.push(entry);
         });
@@ -96,7 +101,7 @@
             const payload = frame.payload || {};
             HD.state.patchHostState(hostId, {
                 playing: !!payload.playing,
-                trackTitle: payload.track || '未在播放',
+                trackTitle: payload.track || t('未在播放'),
                 trackArtist: payload.artist || '',
                 trackApp: payload.app || '',
                 trackArt: payload.thumbnail || '',
@@ -120,10 +125,12 @@
                 const code = frame.code;
                 const text =
                     code === 2001
-                        ? '拒绝执行：这台电脑没有配置该动作'
+                        ? t('拒绝执行：这台电脑没有配置该动作')
                         : code === 2002
-                        ? '该动作需要二次确认'
-                        : `执行失败：${payload.message || payload.reason || '未知原因'}`;
+                        ? t('该动作需要二次确认')
+                        : t('执行失败：{reason}', {
+                              reason: payload.message || payload.reason || t('未知原因'),
+                          });
                 HD.ui.toast.show(text, 'warn');
             }
         }
@@ -147,11 +154,11 @@
         const opts = options || {};
         const ws = HD.pool.getSocket(host.id);
         if (!ws || ws.readyState !== WebSocket.OPEN) {
-            throw new Error('设备未连接');
+            throw new Error(t('设备未连接'));
         }
         const sessionKey = host.sessionKey;
         if (!sessionKey) {
-            throw new Error('缺少会话密钥，请重新配对');
+            throw new Error(t('缺少会话密钥，请重新配对'));
         }
 
         const frame = {
@@ -181,7 +188,7 @@
 
     async function sendActive(frameType, payload, options) {
         const host = HD.state.getActiveHost();
-        if (!host) throw new Error('还没有选择设备');
+        if (!host) throw new Error(t('还没有选择设备'));
         return sendTo(host, frameType, payload, options);
     }
 

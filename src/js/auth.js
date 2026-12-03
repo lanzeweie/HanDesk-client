@@ -8,6 +8,11 @@
 
     const HD = (global.HanDeck = global.HanDeck || {});
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     const PAIR_SCHEME = 'handeckd://pair';
     const PAIR_TIMEOUT_MS = 15000;
     const PBKDF2_ITERATIONS = 100000;
@@ -26,7 +31,7 @@
 
     function pureHash() {
         const core = global.HanDeckHash;
-        if (!core) throw new Error('哈希模块没加载，配对的前端文件不完整');
+        if (!core) throw new Error(t('哈希模块没加载，配对的前端文件不完整'));
         return core;
     }
 
@@ -34,7 +39,7 @@
 
     function hexToBytes(hex) {
         const clean = String(hex || '').trim();
-        if (clean.length % 2 !== 0) throw new Error('十六进制字符串长度为奇数');
+        if (clean.length % 2 !== 0) throw new Error(t('十六进制字符串长度为奇数'));
         const out = new Uint8Array(clean.length / 2);
         for (let i = 0; i < out.length; i += 1) {
             out[i] = parseInt(clean.substr(i * 2, 2), 16);
@@ -147,7 +152,7 @@
             }
 
             timer = setTimeout(() => {
-                finish(reject, new Error('PBKDF2 计算超时'));
+                finish(reject, new Error(t('PBKDF2 计算超时')));
             }, WORKER_TIMEOUT_MS);
 
             worker.onmessage = (event) => {
@@ -156,7 +161,7 @@
                 if (data.error) finish(reject, new Error(data.error));
                 else finish(resolve, data.hex);
             };
-            worker.onerror = () => finish(reject, new Error('PBKDF2 线程异常'));
+            worker.onerror = () => finish(reject, new Error(t('PBKDF2 线程异常')));
 
             worker.postMessage({
                 id,
@@ -189,7 +194,7 @@
     function parsePairUrl(url) {
         const text = String(url || '').trim();
         if (!text.startsWith(PAIR_SCHEME)) {
-            throw new Error('这段内容不是配对信息');
+            throw new Error(t('这段内容不是配对信息'));
         }
         const query = text.split('?')[1] || '';
         const params = {};
@@ -199,12 +204,12 @@
             if (idx === -1) continue;
             params[decodeURIComponent(chunk.slice(0, idx))] = decodeURIComponent(chunk.slice(idx + 1));
         }
-        if (!params.ip || !params.key) throw new Error('配对信息不完整，重新扫一次');
+        if (!params.ip || !params.key) throw new Error(t('配对信息不完整，重新扫一次'));
         return {
             ip: params.ip,
             port: Number(params.port || 5202),
             key: params.key,
-            name: params.name || 'HanDeck 电脑',
+            name: params.name || t('HanDeck 电脑'),
         };
     }
 
@@ -245,7 +250,7 @@
                 const timer = setTimeout(() => {
                     const index = waiters.findIndex((w) => w.timer === timer);
                     if (index !== -1) waiters.splice(index, 1);
-                    reject(new Error('电脑没有回应，稍后重试'));
+                    reject(new Error(t('电脑没有回应，稍后重试')));
                 }, timeout);
                 waiters.push({ match, resolve, timer });
             });
@@ -253,8 +258,10 @@
 
         const opened = new Promise((resolve, reject) => {
             ws.addEventListener('open', () => resolve());
-            ws.addEventListener('error', () => reject(new Error('连不上这台电脑，确认它开着、和手机连着同一个 Wi-Fi')));
-            setTimeout(() => reject(new Error('连接超时，稍后重试')), PAIR_TIMEOUT_MS);
+            ws.addEventListener('error', () =>
+                reject(new Error(t('连不上这台电脑，确认它开着、和手机连着同一个 Wi-Fi')))
+            );
+            setTimeout(() => reject(new Error(t('连接超时，稍后重试'))), PAIR_TIMEOUT_MS);
         });
 
         await opened;
@@ -268,7 +275,7 @@
         try {
             const challengeFrame = await waitFrame((f) => f.event === 'AUTH_CHALLENGE');
             const serverMac = (challengeFrame.payload || {}).device_mac;
-            if (!serverMac) throw new Error('这台电脑的版本不支持口令配对，请改用扫码');
+            if (!serverMac) throw new Error(t('这台电脑的版本不支持口令配对，请改用扫码'));
 
             // 10 万次 PBKDF2：手机上约 1–3 秒，纯 JS 兜底时更久，所以状态提示先刷出来。
             const sessionKey = await deriveSessionKey(pin, serverMac);
@@ -290,14 +297,14 @@
             const reply = await waitFrame((f) => f.event === 'PAIR_OK' || f.event === 'PAIR_FAIL');
             if (reply.event === 'PAIR_FAIL') {
                 const reason = (reply.payload || {}).reason || 'unknown';
-                throw new Error(reason === 'hmac_fail' ? '口令不对，或者已经过期' : reasonText(reason));
+                throw new Error(reason === 'hmac_fail' ? t('口令不对，或者已经过期') : reasonText(reason));
             }
             const replyPayload = reply.payload || {};
             return {
                 id: deviceId,
                 // 标题栏要的是这台电脑的名字，PAIR_OK 带回来的 device_name 才是它；
                 // deviceName 是手机自报的名字，只用于电脑端弹窗。
-                name: replyPayload.device_name || 'HanDeck 电脑',
+                name: replyPayload.device_name || t('HanDeck 电脑'),
                 ip: address,
                 sessionKey,
                 version: replyPayload.server_version || null,
@@ -364,7 +371,7 @@
             already_paired: '这台电脑已经添加过了',
             hmac_fail: '配对信息对不上，重新扫一次码',
         };
-        return map[reason] || '配对失败，请在电脑上重新点「配对新设备」';
+        return t(map[reason] || '配对失败，请在电脑上重新点「配对新设备」');
     }
 
     HD.auth = {

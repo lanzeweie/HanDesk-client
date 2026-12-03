@@ -11,6 +11,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     const MOVE_THROTTLE_MS = 24;
     const SCROLL_THROTTLE_MS = 32;
     const SCROLL_FACTOR = 1.5;
@@ -150,8 +155,8 @@
     function pressLeft(source) {
         if (lockSource) return;
         lockSource = source;
-        setHint(source === 'double' ? LOCK_HINT : PRESS_HINT);
-        setBadge('拖拽中');
+        setHint(t(source === 'double' ? LOCK_HINT : PRESS_HINT));
+        setBadge(t('拖拽中'));
         send('HID_MOUSE_CLICK', { button: 'left_down' }, true);
     }
 
@@ -159,8 +164,8 @@
         if (!lockSource) return;
         lockSource = null;
         lastTapAt = 0;
-        setBadge('就绪');
-        setHint(DEFAULT_HINT);
+        setBadge(t('就绪'));
+        setHint(t(DEFAULT_HINT));
         send('HID_MOUSE_CLICK', { button: 'left_up' }, true);
     }
 
@@ -226,7 +231,7 @@
         if (!step) return;
         scrollBuffer += step;
         scheduleScroll();
-        setBadge(`滚动 ${Math.round(step)}`);
+        setBadge(t('滚动 {delta}', { delta: Math.round(step) }));
     }
 
     function endGesture(cancelled) {
@@ -273,13 +278,13 @@
             if (refs.glow2) refs.glow2.classList.remove('active');
             if (refs.cursor) refs.cursor.style.opacity = '0';
             if (disabled) {
-                setHint(DISABLED_HINT);
-                setBadge('已禁用');
+                setHint(t(DISABLED_HINT));
+                setBadge(t('已禁用'));
             } else if (lockSource) {
-                setHint(lockSource === 'double' ? LOCK_HINT : PRESS_HINT);
+                setHint(t(lockSource === 'double' ? LOCK_HINT : PRESS_HINT));
             } else {
-                setHint(DEFAULT_HINT);
-                setBadge('就绪');
+                setHint(t(DEFAULT_HINT));
+                setBadge(t('就绪'));
             }
         }
     }
@@ -299,11 +304,11 @@
     function applyDisabled() {
         if (!refs) return;
         if (refs.pad) refs.pad.classList.toggle('pad-disabled', disabled);
-        if (refs.hintSub) refs.hintSub.textContent = disabled ? DISABLED_SUB_HINT : DEFAULT_SUB_HINT;
-        if (refs.powerText) refs.powerText.textContent = disabled ? '启用' : '禁用';
+        if (refs.hintSub) refs.hintSub.textContent = t(disabled ? DISABLED_SUB_HINT : DEFAULT_SUB_HINT);
+        if (refs.powerText) refs.powerText.textContent = t(disabled ? '启用' : '禁用');
         if (refs.powerButton) {
             refs.powerButton.classList.toggle('is-pad-off', disabled);
-            refs.powerButton.title = disabled ? '启用触摸板手势' : '临时禁用触摸板手势';
+            refs.powerButton.title = t(disabled ? '启用触摸板手势' : '临时禁用触摸板手势');
         }
     }
 
@@ -320,7 +325,7 @@
     function toggleDisabled() {
         setDisabled(!disabled);
         if (HD.ui.toast) {
-            HD.ui.toast.show(disabled ? '触摸板已临时禁用' : '触摸板已恢复', 'info');
+            HD.ui.toast.show(t(disabled ? '触摸板已临时禁用' : '触摸板已恢复'), 'info');
         }
     }
 
@@ -378,7 +383,7 @@
                     moveGlow(refs.glow1, event.clientX, event.clientY);
                     if (refs.glow2) refs.glow2.classList.remove('active');
                     positionCursor(event.clientX, event.clientY);
-                    setBadge('就绪');
+                    setBadge(t('就绪'));
                     clearLongPress();
                     if (!lockSource) {
                         longPressTimer = setTimeout(() => {
@@ -405,7 +410,7 @@
                     index += 1;
                 }
                 if (refs.cursor) refs.cursor.style.opacity = '0';
-                setBadge('滚动');
+                setBadge(t('滚动'));
             },
             { passive: false }
         );
@@ -460,7 +465,7 @@
                     current.lastMidY = null;
                 }
                 if (refs.glow2 && pointers.size < 2) refs.glow2.classList.remove('active');
-                setBadge('多指');
+                setBadge(t('多指'));
                 return;
             }
             endGesture(cancelled);

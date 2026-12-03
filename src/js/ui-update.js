@@ -9,6 +9,11 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    /** 取译文。i18n 缺失时退回原文。 */
+    function t(text, vars) {
+        return HD.i18n ? HD.i18n.t(text, vars) : text;
+    }
+
     const REPO = 'lanzeweie/HanDesk-client';
     const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
     const DOWNLOAD_URL = `https://github.com/${REPO}/releases/latest`;
@@ -145,7 +150,7 @@
         if (actions) actions.style.display = mode === 'update' ? '' : 'none';
         if (!dismiss) return;
         dismiss.style.display = mode === 'single' || mode === 'retry' ? '' : 'none';
-        dismiss.textContent = mode === 'retry' ? '重试' : '关闭';
+        dismiss.textContent = mode === 'retry' ? t('重试') : t('关闭');
         dismissAction = mode === 'retry' ? 'retry' : 'close';
     }
 
@@ -162,16 +167,16 @@
 
     function showUpdate(info) {
         latestRelease = info;
-        setText('update-title', '发现新版本');
+        setText('update-title', t('发现新版本'));
         setText('update-version', `v${HD.VERSION} → v${info.version}`);
-        setText('update-notes', info.notes || '这个版本没有写更新说明。');
+        setText('update-notes', info.notes || t('这个版本没有写更新说明。'));
         setActionMode('update');
         openModal();
     }
 
     function showMessage(title, message, mode) {
         setText('update-title', title);
-        setText('update-version', `当前 v${HD.VERSION}`);
+        setText('update-version', t('当前 {version}', { version: `v${HD.VERSION}` }));
         setText('update-notes', message);
         setActionMode(mode);
         openModal();
@@ -197,16 +202,16 @@
     async function checkNow() {
         latestRelease = null;
         const token = ++modalToken;
-        setText('update-title', '检查更新');
-        setText('update-version', `当前 v${HD.VERSION}`);
-        setText('update-notes', '正在检查…');
+        setText('update-title', t('检查更新'));
+        setText('update-version', t('当前 {version}', { version: `v${HD.VERSION}` }));
+        setText('update-notes', t('正在检查…'));
         setActionMode('waiting');
         openModal();
 
         const info = await fetchLatest();
         if (token !== modalToken) return; // 用户等的时候已经把窗口关了
         if (!info) {
-            showMessage('检查更新失败', '连不上 GitHub，稍后再试。', 'retry');
+            showMessage(t('检查更新失败'), t('连不上 GitHub，稍后再试。'), 'retry');
             return;
         }
         if (isNewer(info.version, HD.VERSION)) {
@@ -214,7 +219,11 @@
             return;
         }
         latestRelease = info;
-        showMessage('已是最新版本', `v${HD.VERSION} 就是当前最新版本。`, 'single');
+        showMessage(
+            t('已是最新版本'),
+            t('{version} 就是当前最新版本。', { version: `v${HD.VERSION}` }),
+            'single'
+        );
     }
 
     // ------------------------------------------------------------------ #
@@ -249,7 +258,7 @@
                 if (HD.haptic) HD.haptic(12);
                 closeModal();
                 if (version && HD.ui.toast) {
-                    HD.ui.toast.show(`已跳过 v${version}，下一版再提醒`, 'info');
+                    HD.ui.toast.show(t('已跳过 {version}，下一版再提醒', { version: `v${version}` }), 'info');
                 }
             });
         }
