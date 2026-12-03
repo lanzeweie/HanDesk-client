@@ -1,7 +1,11 @@
-/* Tailwind Play CDN 的主题配置：从 index.html 的内联 script 挪出来，
-   内联脚本会把整份 CSP 逼成 'unsafe-inline'，而 CSP 恰恰是这里唯一的防线。
-   必须在 cdn.tailwindcss.com 之后加载：赋值就会触发重新生成样式。 */
-tailwind.config = {
+/* Tailwind 配置源：改完类名或 token 后重新生成 src/css/tailwind.css。
+   生成物要一起提交，手机端不联网也能拿到样式。
+
+   重新生成（在 HanDeck-client 目录）：
+     npx --yes tailwindcss@3.4.17 -c tailwind.config.js -i tailwind.input.css -o src/css/tailwind.css --minify
+   其中 tailwind.input.css 只有三行 @tailwind 指令，随仓库放在同目录。 */
+module.exports = {
+    content: ['./src/**/*.{html,js}'],
     theme: {
         extend: {
             fontFamily: {
@@ -21,7 +25,7 @@ tailwind.config = {
                 'mi-card': '0 4px 20px rgba(0, 0, 0, 0.032)',
                 'mi-float': '0 8px 28px rgba(15, 23, 42, 0.08)',
                 'trackpad-glass': 'inset 0 1px 1px rgba(255, 255, 255, 0.95), inset 0 -2px 8px rgba(15, 23, 42, 0.03)',
-            }
-        }
-    }
-}
+            },
+        },
+    },
+};

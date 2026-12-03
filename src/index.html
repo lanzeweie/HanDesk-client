@@ -11,44 +11,68 @@
     <meta name="apple-mobile-web-app-title" content="HanDeck">
     <!-- CSP：与 src-tauri/tauri.conf.json 里的那条逐字一致。
          同源真实文件（hash-core.js / pbkdf2-worker.js）走 'self'，所以 worker 不能用 blob:。 -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.tailwindcss.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ws: wss: http: https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss: http: https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
     <title>HanDeck · 桌面智能遥控器</title>
+
+    <!-- 启动开屏：内联在 head，且排在任何 CDN 资源之前。
+         窗口一创建就能拿到底色和图片，HTML 解析到这里就已生效，不会先白一下。 -->
+    <style>
+        #boot-splash {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #F5F6F8;
+            overflow: hidden;
+            transition: opacity 0.24s ease;
+        }
+        #boot-splash.is-hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        #boot-splash img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    </style>
 
     <!-- 图标：桌面外壳与浏览器预览共用 src/ 里这几张 -->
     <link rel="icon" href="favicon.ico" sizes="any">
     <link rel="icon" type="image/png" href="favicon-32.png" sizes="32x32">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
-    <!-- Tailwind CSS（CDN，无构建） -->
-    <script src="https://cdn.tailwindcss.com"></script>
-
-    <!-- 主题 token：紧跟在 CDN 之后、Lucide 之前 -->
-    <script src="js/tailwind-theme.js"></script>
-
-    <!-- Google Fonts: Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-
-    <!-- Lucide Icons（CDN） -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-
+    <!-- 样式与图标全部走本地：手机常年只连着没有外网的局域网，
+         任何 CDN 依赖都会让界面在断网时直接失去排版。 -->
+    <link rel="stylesheet" href="css/fonts.css">
+    <link rel="stylesheet" href="css/tailwind.css">
     <link rel="stylesheet" href="css/styles.css">
+
+    <!-- 图标：lucide 子集（ISC 许可），只含实际用到的图标，断网可显示 -->
+    <script src="vendor/lucide-lite.js" defer></script>
 </head>
 <body>
+
+<!-- 启动开屏：透明 PNG 铺满窗口，图片比例与设备不一致时由 cover 裁掉空白边，
+     logo 始终居中；boot 完成后由 app.js 淡出并移除。 -->
+<div id="boot-splash" aria-hidden="true"><img src="assets/splash.png" alt=""></div>
 
 <div id="app-shell">
     <!-- 顶部安全区占位 -->
     <div class="h-[env(safe-area-inset-top,8px)] bg-miBg shrink-0"></div>
 
-    <!-- 顶部悬浮胶囊通知气泡 (Toast) -->
-    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col items-center gap-2 w-[90%] max-w-[380px]"></div>
+    <!-- 底部悬浮胶囊通知气泡 (Toast)：贴在底部胶囊 Tab 上方，不挡标题栏 -->
+    <div id="toast-container" class="fixed bottom-[calc(env(safe-area-inset-bottom,12px)+88px)] left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col items-center gap-2 w-[90%] max-w-[380px]"></div>
 
     <!-- ==================== 1. 顶部多设备胶囊切换栏 ==================== -->
     <header class="px-4 pt-2 pb-2.5 bg-miBg shrink-0 z-20">
         <div class="flex items-center justify-between mb-3">
             <div class="min-w-0">
-                <h1 id="header-title" class="text-[15px] font-bold tracking-tight text-miTextMain leading-none truncate">HanDeck</h1>
+                <h1 id="header-title" title="关于" class="text-[15px] font-bold tracking-tight text-miTextMain leading-none truncate cursor-pointer py-2 -my-2">HanDeck</h1>
                 <div id="header-subtitle" class="mt-1 flex items-center gap-2 font-mono text-[10px] leading-none">
                     <span id="subtitle-app" class="text-miTextSub/90 font-medium"></span>
                     <span id="subtitle-sep" class="hidden w-px h-2.5 bg-slate-300/80"></span>
@@ -90,6 +114,45 @@
 
         <!-- ========== 视图 A: 内置命令（固定，不可配置） ========== -->
         <section id="view-trackpad" class="flex-1 flex flex-col gap-3 min-h-0">
+
+            <!-- A0. 硬件状态条（浅灰内嵌，与下方白底交互卡拉开层级） -->
+            <div id="telemetry-bar" class="shrink-0 h-[38px] px-3.5 rounded-[16px] bg-slate-200/50 border border-slate-200/70 flex items-center justify-between gap-2 select-none">
+
+                <!-- CPU -->
+                <div class="flex-1 min-w-0 flex items-center justify-center gap-1.5">
+                    <span class="inline-flex items-center gap-1 text-[11px] font-medium text-miTextSub">
+                        <span class="telemetry-icon telemetry-icon-cpu text-miBlue/85"></span>
+                        <span>CPU</span>
+                    </span>
+                    <span id="telemetry-cpu-usage" class="text-[13px] font-semibold text-miTextMain tabular-nums leading-none">--%</span>
+                    <span id="telemetry-cpu-temp" class="hidden text-[11px] font-medium text-miTextSub/80 tabular-nums leading-none"></span>
+                </div>
+
+                <span class="w-px h-3.5 bg-slate-300/70 shrink-0"></span>
+
+                <!-- 内存 -->
+                <div class="flex-1 min-w-0 flex items-center justify-center gap-1.5">
+                    <span class="inline-flex items-center gap-1 text-[11px] font-medium text-miTextSub">
+                        <span class="telemetry-icon telemetry-icon-mem text-miTextSub"></span>
+                        <span>MEM</span>
+                    </span>
+                    <span id="telemetry-mem-usage" class="text-[13px] font-semibold text-miTextMain tabular-nums leading-none">--%</span>
+                </div>
+
+                <!-- 分隔竖线（无 GPU 时连同右侧块一起 hidden） -->
+                <span id="telemetry-gpu-sep" class="hidden w-px h-3.5 bg-slate-300/70 shrink-0"></span>
+
+                <!-- GPU -->
+                <div id="telemetry-gpu-block" class="hidden flex-1 min-w-0 flex items-center justify-center gap-1.5">
+                    <span class="inline-flex items-center gap-1 text-[11px] font-medium text-miTextSub">
+                        <span class="telemetry-icon telemetry-icon-gpu text-miGreen/85"></span>
+                        <span>GPU</span>
+                    </span>
+                    <span id="telemetry-gpu-usage" class="text-[13px] font-semibold text-miTextMain tabular-nums leading-none">--%</span>
+                    <span id="telemetry-gpu-temp" class="hidden text-[11px] font-medium text-miTextSub/80 tabular-nums leading-none"></span>
+                </div>
+
+            </div>
 
             <!-- A1. 硬件直控双滑块（整卡即滑动面） -->
             <div class="grid grid-cols-2 gap-3 shrink-0">
@@ -153,9 +216,16 @@
                     </div>
 
                     <div class="flex items-center justify-between gap-2 z-20 shrink-0">
-                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/70 shadow-sm pointer-events-none min-w-0">
-                            <span id="pad-status-dot" class="w-1.5 h-1.5 rounded-full bg-miBlue shrink-0"></span>
-                            <span id="pad-mode-label" class="text-[11px] font-medium text-miTextSub truncate">触摸板</span>
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/70 shadow-sm pointer-events-none shrink-0">
+                                <span id="pad-status-dot" class="w-1.5 h-1.5 rounded-full bg-miBlue shrink-0"></span>
+                                <span id="pad-mode-label" class="text-[11px] font-medium text-miTextSub truncate">触摸板</span>
+                            </div>
+                            <button id="btn-toggle-pad" type="button" title="临时禁用触摸板手势"
+                                class="h-8 px-2.5 rounded-full bg-white/90 hover:bg-white border border-slate-200/80 shadow-sm text-[11px] font-medium text-miTextMain active:scale-95 transition flex items-center gap-1 shrink-0">
+                                <i data-lucide="power" id="icon-pad-power" class="w-3.5 h-3.5"></i>
+                                <span id="text-pad-power">禁用</span>
+                            </button>
                         </div>
 
                         <div class="flex items-center gap-1.5 shrink-0">
@@ -177,7 +247,7 @@
                         <span id="trackpad-hint-text" class="mt-2.5 px-2 text-center text-[11px] text-slate-400 font-normal tracking-wide leading-relaxed">
                             单指移动 · 轻点左键 · 双指滚动 · 双指轻点右键
                         </span>
-                        <span class="mt-1 text-[10px] text-slate-300">长按拖拽框选 · 双击后滑动锁定拖拽</span>
+                        <span id="trackpad-hint-sub" class="mt-1 text-[10px] text-slate-300">长按拖拽框选 · 双击后滑动锁定拖拽</span>
                     </div>
 
                     <!-- 模式 2：方向盘（固定不滚动）+ 气泡快捷键（独立滚动） -->
@@ -291,9 +361,16 @@
                 </button>
             </div>
 
-            <p class="text-xs text-miTextSub leading-relaxed">
-                电脑右下角托盘点「配对新手机」，手机上用相机扫弹出的二维码，把扫到的整段文字粘到下面。
+            <p id="pair-hint" class="text-xs text-miTextSub leading-relaxed">
+                电脑右下角托盘点「配对新手机」，把二维码扫出来的整段文字粘到下面。
             </p>
+
+            <!-- 只有 Tauri 原生壳里能调起后置摄像头，浏览器里 app.js 会把这个按钮摘掉 -->
+            <button id="btn-scan-qr" type="button"
+                class="hidden w-full h-11 rounded-full bg-miBlue hover:bg-blue-600 text-white text-sm font-semibold active:scale-95 transition shadow-sm shadow-blue-500/25 items-center justify-center gap-2">
+                <i data-lucide="scan-line" class="w-4 h-4"></i>
+                <span>扫码配对</span>
+            </button>
 
             <input id="pair-link-input" type="text" autocomplete="off" spellcheck="false"
                 placeholder="粘贴扫码结果"
@@ -311,7 +388,7 @@
             </div>
 
             <button id="btn-toggle-pin" class="self-start text-[11px] font-medium text-miTextSub hover:text-miTextMain transition">
-                没有摄像头？改用 6 位口令
+                改用 6 位口令
             </button>
 
             <div id="pin-form" class="hidden flex-col gap-3">
@@ -457,6 +534,90 @@
         </div>
     </div>
 
+    <!-- ==================== 9. 关于窗口（点标题栏进入） ==================== -->
+    <div id="about-modal" class="hidden fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-[360px] bg-white rounded-[28px] p-5 shadow-2xl border border-miBorder flex flex-col gap-4">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <img src="icon-192.png" alt="" class="w-11 h-11 rounded-2xl shrink-0">
+                    <div class="min-w-0">
+                        <h3 id="about-app-name" class="text-[16px] font-bold text-miTextMain leading-tight truncate">HanDeck</h3>
+                        <p id="about-version" class="mt-1 text-[10px] font-mono text-miTextSub leading-none tabular-nums"></p>
+                    </div>
+                </div>
+                <button id="btn-close-about" title="关闭" class="w-8 h-8 -mr-1 rounded-full bg-[#F5F6F8] hover:bg-slate-200/70 flex items-center justify-center text-miTextSub transition shrink-0">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <p class="text-[11px] text-miTextSub leading-relaxed">躺在床上的电脑遥控器。手机和电脑在同一局域网内直连，不经过云端。</p>
+
+            <div class="rounded-2xl border border-miBorder bg-[#FAFBFC] p-3.5 flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-3">
+                    <span class="text-[11px] text-miTextSub">作者</span>
+                    <span class="text-[12px] font-semibold text-miTextMain">lanzeweie</span>
+                </div>
+                <div class="h-px bg-miBorder"></div>
+                <div class="flex items-center justify-between gap-3 min-w-0">
+                    <span class="text-[11px] text-miTextSub shrink-0">邮箱</span>
+                    <button id="btn-copy-mail" title="复制邮箱" class="text-[11px] font-mono text-miTextMain hover:text-miBlue active:scale-95 transition truncate">lanzeweie@foxmail.com</button>
+                </div>
+            </div>
+
+            <button id="btn-open-github" type="button" class="w-full h-11 rounded-full bg-miTextMain hover:bg-black text-white text-xs font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                <i data-lucide="github" class="w-4 h-4"></i>
+                <span>lanzeweie/HanDesk-client</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 10. 首次启动教程 ==================== -->
+    <!-- 覆盖层：一层很淡的遮罩 + 三个气泡，全部由 CSS 画，不放图片。
+         位置由 js/ui-onboarding.js 按锚点实时算，这里只放内容和初始姿势。 -->
+    <div id="tutorial-overlay" aria-hidden="true">
+        <div class="tutorial-scrim"></div>
+
+        <div class="tutorial-spot is-hidden" data-spot="version"></div>
+        <div class="tutorial-spot is-hidden" data-spot="add"></div>
+        <div class="tutorial-spot is-hidden" data-spot="matrix"></div>
+
+        <div class="tutorial-bubble is-hidden" data-bubble="version" data-side="right">
+            <div class="tutorial-head">
+                <span class="tutorial-icon tutorial-icon-blue"><i data-lucide="tag"></i></span>
+                <span class="tutorial-title">app 版本</span>
+            </div>
+            <p class="tutorial-text">连点三下，检查有没有新版本。</p>
+            <span class="tutorial-arrow"></span>
+        </div>
+
+        <div class="tutorial-bubble is-hidden" data-bubble="add" data-side="bottom">
+            <div class="tutorial-head">
+                <span class="tutorial-icon tutorial-icon-blue"><i data-lucide="plus"></i></span>
+                <span class="tutorial-title">添加设备</span>
+            </div>
+            <p class="tutorial-text">点它会弹出配对窗口。电脑右下角托盘图标右键「配对新手机」，扫码或记下 6 位口令，回来填进去。</p>
+            <span class="tutorial-arrow"></span>
+        </div>
+
+        <div class="tutorial-bubble is-hidden" data-bubble="matrix" data-side="top">
+            <div class="tutorial-head">
+                <span class="tutorial-icon tutorial-icon-green"><i data-lucide="layout-grid"></i></span>
+                <span class="tutorial-title">自定指令</span>
+            </div>
+            <p class="tutorial-text">托盘右键「打开编辑器」把命令做成卡片，手机上就多一个按钮：</p>
+            <ul class="tutorial-list">
+                <li>锁屏、睡眠、关机、重启</li>
+                <li>打开电脑里的任意程序</li>
+                <li>跑脚本，输出实时传回手机</li>
+                <li>开关和滑块也能做成卡片</li>
+                <li>危险动作强制二次确认</li>
+            </ul>
+            <span class="tutorial-arrow"></span>
+        </div>
+
+        <button id="btn-tutorial-done" type="button">我已经了解啦</button>
+    </div>
+
 </div>
 
 <!-- ==================== 模块加载顺序（无构建，普通 script） ==================== -->
@@ -470,12 +631,15 @@
 <script src="js/ui-toast.js"></script>
 <script src="js/ui-hosts.js"></script>
 <script src="js/ui-sliders.js"></script>
+<script src="js/ui-telemetry.js"></script>
 <script src="js/ui-trackpad.js"></script>
 <script src="js/ui-dpad.js"></script>
 <script src="js/ui-media.js"></script>
 <script src="js/ui-receipt.js"></script>
 <script src="js/ui-bento.js"></script>
 <script src="js/ui-update.js"></script>
+<script src="js/ui-about.js"></script>
+<script src="js/ui-onboarding.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

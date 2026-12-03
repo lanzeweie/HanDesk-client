@@ -9,6 +9,16 @@
     // 浏览器预览没有构建产物可读，只能在这里写死一份。
     HD.VERSION = '3.7.3';
 
+    // 界面语言：中文环境显示「涵涵轻控」，其他语言继续 HanDeck。
+    // navigator.languages 在 Android WebView 和桌面 WebView2 上都跟随系统语言。
+    const UI_LOCALE = String(
+        (global.navigator && global.navigator.languages && global.navigator.languages[0]) ||
+            (global.navigator && global.navigator.language) ||
+            ''
+    );
+    HD.isChinese = /^zh/i.test(UI_LOCALE);
+    HD.APP_NAME = HD.isChinese ? '涵涵轻控' : 'HanDeck';
+
     // 这台设备自己的名字：配对时随 PAIR_HELLO 上报，电脑端只用它做显示标签。
     // 身份永远是 device_id（UUID），同名不会互相顶替，只是列表里分不清谁是谁。
     const DEVICE_NAME_KEY = 'handeck_device_name';

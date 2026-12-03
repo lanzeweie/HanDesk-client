@@ -1,52 +1,25 @@
 //! 移动端原生能力：屏幕常亮。
 //!
+//! 常亮由 Android 侧的 `MainActivity` 挂 `FLAG_KEEP_SCREEN_ON` 承担 —— 见
+//! `打包资源\android-build.ps1` 里带 `handeck-keep-screen-on` 标记的幂等注入，
+//! 以及 `gen\android` 里生成的 `MainActivity.kt`。
+//!
+//! 为什么不在 Rust 里碰 Window：`ndk_context::android_context()` 拿到的是
+//! **ApplicationContext**（tao 初始化时用 `getApplicationContext()` 写进去的），
+//! 它没有 `getWindow()`。在这里调只会抛 `NoSuchMethodError` 并把进程带走。
+//!
+//! 窗口不可见时系统本来就不认这个标志，所以进后台不用显式清掉，这条命令保持空实现。
+//!
 //! 震动不走这里 —— 直接用官方 `tauri-plugin-haptics`（Android/iOS 都已实现），
 //! 前端调用 `window.__TAURI__.haptics.vibrate(ms)`，省掉一层自写 JNI。
 
+#[cfg(desktop)]
+use tauri::Manager;
+
 #[tauri::command]
 pub fn keep_awake(enable: bool) -> Result<(), String> {
-    #[cfg(target_os = "android")]
-    {
-        android_set_keep_screen_on(enable)
-    }
-
-    #[cfg(not(target_os = "android"))]
-    {
-        // 桌面端只需演示，iOS 需要单独的 Swift 插件（见 client/README.md）
-        let _ = enable;
-        Ok(())
-    }
-}
-
-#[cfg(target_os = "android")]
-fn android_set_keep_screen_on(enable: bool) -> Result<(), String> {
-    use jni::objects::{JObject, JValue};
-    use jni::JavaVM;
-
-    const FLAG_KEEP_SCREEN_ON: i32 = 128;
-
-    let context = ndk_context::android_context();
-    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }
-        .map_err(|err| format!("获取 JavaVM 失败: {err}"))?;
-    let mut env = vm
-        .attach_current_thread()
-        .map_err(|err| format!("附加 JNI 线程失败: {err}"))?;
-    let activity = unsafe { JObject::from_raw(context.context().cast()) };
-
-    let window = env
-        .call_method(&activity, "getWindow", "()Landroid/view/Window;", &[])
-        .and_then(|value| value.l())
-        .map_err(|err| format!("获取 Window 失败: {err}"))?;
-
-    let method = if enable { "addFlags" } else { "clearFlags" };
-    env.call_method(
-        &window,
-        method,
-        "(I)V",
-        &[JValue::Int(FLAG_KEEP_SCREEN_ON)],
-    )
-    .map_err(|err| format!("设置常亮标志失败: {err}"))?;
-
+    // 桌面端只是演示，iOS 需要单独的 Swift 插件（见 client/README.md）
+    let _ = enable;
     Ok(())
 }
 
@@ -67,4 +40,21 @@ pub fn device_name() -> String {
         }
     }
     String::new()
+}
+
+/// 桌面窗口标题跟随界面语言：中文系统显示「涵涵轻控」，其余显示 HanDeck。
+/// 移动端没有独立窗口标题，直接成功返回，前端不必区分平台。
+#[tauri::command]
+pub fn set_window_title(app: tauri::AppHandle, title: String) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        if let Some(window) = app.get_webview_window("main") {
+            window.set_title(&title).map_err(|err| err.to_string())?;
+        }
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, title);
+    }
+    Ok(())
 }

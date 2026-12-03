@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 取景页只有一个用途：把电脑屏幕上的二维码对准，所以底色压深、不留标题栏。 -->
+    <style name="Theme.HanDeckScanner" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#191B1F</item>
+        <item name="android:statusBarColor">#191B1F</item>
+        <item name="android:navigationBarColor">#191B1F</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

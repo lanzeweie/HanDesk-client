@@ -49,6 +49,8 @@
 
         const addButton = document.createElement('button');
         addButton.type = 'button';
+        // 首次启动教程要拿它当锚点：重绘时节点会换，id 得跟着重建。
+        addButton.id = 'btn-add-host';
         addButton.className =
             'px-3.5 py-1.5 rounded-full bg-white hover:bg-blue-50/60 border border-dashed border-slate-300 text-xs font-medium text-miBlue flex items-center gap-1 shrink-0 active:scale-95 transition';
         addButton.innerHTML = '<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>添加设备</span>';
@@ -169,6 +171,8 @@
     function syncAll() {
         if (HD.ui.sliders) HD.ui.sliders.syncFromState();
         if (HD.ui.media) HD.ui.media.syncFromState();
+        // 状态条跟着切主机一起重画：上一台电脑的 CPU/GPU 数字不能留在屏幕上。
+        if (HD.ui.telemetry) HD.ui.telemetry.syncFromState();
         if (HD.ui.bento) HD.ui.bento.render();
         syncHeader();
     }

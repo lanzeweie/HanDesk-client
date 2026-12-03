@@ -2,7 +2,7 @@
 src-tauri/target/
 src-tauri/gen/
 
-# 前端产物（当前前端是零构建静态页，留着备用）
+# 前端构建缓存（Tailwind 产物已入库，不做忽略）
 node_modules/
 dist/
 

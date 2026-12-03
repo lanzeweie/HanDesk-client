@@ -14,10 +14,12 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_haptics::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_handeck_scanner::init())
         .invoke_handler(tauri::generate_handler![
             commands::mdns::scan_mdns,
             commands::native::keep_awake,
-            commands::native::device_name
+            commands::native::device_name,
+            commands::native::set_window_title
         ])
         .run(tauri::generate_context!())
         .expect("启动 HanDeck 客户端失败");

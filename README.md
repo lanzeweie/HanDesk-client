@@ -1,15 +1,19 @@
 # HanDeck 客户端（Tauri v2）
 
-前端是**纯静态 HTML/CSS/JS**：没有 npm 构建、没有打包器，Tailwind 与 Lucide 走 CDN。
-因此 `tauri.conf.json` 里必须开启 `withGlobalTauri: true`，插件与核心 API 只能通过
-`window.__TAURI__` 访问。
+前端是**纯静态 HTML/CSS/JS**：没有打包器，但 Tailwind、Lucide 图标与 Inter 字体都已经
+落成本地文件，**断网、只连局域网也能完整显示**。因此 `tauri.conf.json` 里必须开启
+`withGlobalTauri: true`，插件与核心 API 只能通过 `window.__TAURI__` 访问。
 
 ## 目录
 
 ```
 src/
-  index.html            主界面（DOM 骨架 + tailwind.config）
-  css/styles.css        自定义样式（触控板玻璃质感、滑块、气泡动画）
+  index.html            主界面（DOM 骨架）
+  css/tailwind.css      Tailwind 产物（由 tailwind.config.js 生成，入库）
+  css/fonts.css         Inter 的 @font-face（latin 子集）
+  css/styles.css        自定义样式（触控板玻璃质感、滑块、气泡动画、教程覆盖层）
+  fonts/inter-*.woff2   Inter 400/500/600/700 的 latin 子集
+  vendor/lucide-lite.js 图标子集（只含用到的图标，ISC 许可）
   js/state.js           全局状态（唯一数据源，setter 修改）
   js/store.js           Tauri Store 持久化，浏览器调试降级 localStorage
   js/auth.js            HMAC-SHA256 / PBKDF2 / PIN 配对 / 二维码链接配对
@@ -62,6 +66,7 @@ Android SDK + NDK、`JAVA_HOME` 指向 **JDK 17–21**（AGP 8.11 不接受更�
 **扫码配对**：手机浏览器拿不到摄像头（`getUserMedia` 与 `BarcodeDetector` 都要求安全上下文，
 `http://192.168.x.x` 不是），所以流程是「手机系统相机扫码 → 复制文字 → 粘贴到配对弹窗的
 『扫码配对』输入框 → 解析并配对」。链接里已经带 ip / port / session_key / name，粘贴一次全部填好。
+原生壳（装到手机上的 APK）不受这条限制：配对弹窗里的「扫码配对」按钮直接调起后置摄像头。
 
 **加密降级**：`http://192.168.x.x` 不是安全上下文，浏览器会禁用 `crypto.subtle`。
 `auth.js` 因此内置一套纯 JS 的 SHA-256 / HMAC / PBKDF2 兜底，两条路径输出逐字节一致
@@ -70,7 +75,23 @@ Android SDK + NDK、`JAVA_HOME` 指向 **JDK 17–21**（AGP 8.11 不接受更�
 限制：
 - 手机浏览器下 `navigator.clipboard.readText()` 不可用，剪贴板「粘贴」按钮会提示失败，长按输入框手动粘贴即可。
 - 「扫描局域网」需要 Rust 侧 mDNS，浏览器没有这个能力，入口会自动隐藏。
-- 界面依赖 Tailwind / Lucide 的 CDN，设备需要能访问外网。
+
+## 样式与图标（全部本地）
+
+界面不请求任何外部资源，手机只连着没有外网的局域网也能正常显示。
+
+- **Tailwind**：`src/css/tailwind.css` 是生成物，入库。改了类名或 token 之后重新生成：
+
+  ```powershell
+  npx --yes tailwindcss@3.4.17 -c tailwind.config.js -i tailwind.input.css -o src/css/tailwind.css --minify
+  ```
+
+  配置在 `tailwind.config.js`，扫描 `src/**/*.{html,js}`。注意：类名必须是完整字面量，
+  用 `` `bg-${color}` `` 这种拼出来的类 Tailwind 扫不到。
+- **图标**：`src/vendor/lucide-lite.js` 是 lucide 的子集，名单取自
+  `server/editor/static/icons.js` 的图标库 + 页面里写死的 `data-lucide`。编辑器新增图标时，
+  从 lucide 取对应 SVG 节点补进文件里的 `ICONS` 表，否则手机上会退化成圆圈。
+- **字体**：Inter 的 latin 子集放在 `src/fonts/`，中文继续走系统字体。
 
 ## 明文 `ws://` 的配置
 
@@ -114,17 +135,18 @@ release 包要在 `gen/android/app/src/main/AndroidManifest.xml` 里自己补：
 | 能力 | 实现 |
 |---|---|
 | 震动 | 官方 `tauri-plugin-haptics`，前端 `window.__TAURI__.haptics.vibrate(ms)`，Rust 侧不重复实现 |
-| 屏幕常亮 | 自定义命令 `keep_awake(enable)`：Android 用 JNI 调 `Window.addFlags(FLAG_KEEP_SCREEN_ON)`；**iOS 尚未接入**（需要原生插件或 `objc2-ui-kit`） |
+| 屏幕常亮 | Android 由生成的 `MainActivity` 挂 `FLAG_KEEP_SCREEN_ON`（`打包资源\android-build.ps1` 幂等注入）；`keep_awake(enable)` 保留成前端可调的空实现 —— `ndk_context` 拿到的是 ApplicationContext，没有 `getWindow()`；**iOS 尚未接入** |
 | mDNS 扫描 | `mdns-sd 0.22`（纯 Rust，无 Bonjour/Avahi 依赖，Android 交叉编译友好） |
 | 安全存储 | 官方 `tauri-plugin-store`，会话密钥按 `sessionKey:<device_id>` 单独存 |
+| 扫码 | 自写插件 `src-tauri/plugins/handeck-scanner`：Android 用 CameraX 取 YUV 帧 + ZXing core 解码（纯 Java，不吃 Google Play 服务），前端命令 `plugin:handeck-scanner|scan_qr`；iOS 未实现 |
 
 ## 二维码深链（未接入）
 
 服务端会生成 `handeckd://pair?ip=…&port=…&key=…&name=…`。当前客户端支持两种落地方式：
 
 - 配对弹窗「粘贴二维码链接」：从剪贴板读取该 URL 直接完成配对。
-- 需要「摄像头扫码直接拉起 App」时，应接 `tauri-plugin-deep-link`（注册 `handeckd` scheme）+
-  二维码扫描能力 —— 这部分留给 Phase 5 的后续迭代，当前不引入额外插件以保证可构建性。
+- 配对弹窗「扫码配对」：Android 原生壳里调后置摄像头扫，扫到即配对。
+- 还没做的是「点链接直接拉起 App」—— 那需要 `tauri-plugin-deep-link` 注册 `handeckd` scheme。
 
 ## 已覆盖的行为
 

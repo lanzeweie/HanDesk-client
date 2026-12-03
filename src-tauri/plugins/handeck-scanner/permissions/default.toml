@@ -1,0 +1,5 @@
+[default]
+description = """
+允许手机端调起后置摄像头扫描配对二维码。
+"""
+permissions = ["allow-scan-qr"]

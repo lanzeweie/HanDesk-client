@@ -21,8 +21,11 @@
     const DOUBLE_TAP_MS = 320;
 
     const DEFAULT_HINT = '单指移动 · 轻点左键 · 双指滚动 · 双指轻点右键';
+    const DEFAULT_SUB_HINT = '长按拖拽框选 · 双击后滑动锁定拖拽';
     const PRESS_HINT = '拖拽中 · 移动手指框选';
     const LOCK_HINT = '拖拽锁定 · 再轻点一次放下';
+    const DISABLED_HINT = '触摸板已临时禁用';
+    const DISABLED_SUB_HINT = '手势已停用，页面恢复原生滚动';
 
     let refs = null;
     const pointers = new Map();
@@ -30,6 +33,8 @@
     let lockSource = null;
     let longPressTimer = null;
     let lastTapAt = 0;
+    // 临时禁用只存在于本次运行：App 重启后触摸板照常可用。
+    let disabled = false;
 
     const moveBuffer = { x: 0, y: 0 };
     let moveTimer = null;
@@ -267,8 +272,12 @@
             if (refs.glow1) refs.glow1.classList.remove('active');
             if (refs.glow2) refs.glow2.classList.remove('active');
             if (refs.cursor) refs.cursor.style.opacity = '0';
-            if (lockSource) setHint(lockSource === 'double' ? LOCK_HINT : PRESS_HINT);
-            else {
+            if (disabled) {
+                setHint(DISABLED_HINT);
+                setBadge('已禁用');
+            } else if (lockSource) {
+                setHint(lockSource === 'double' ? LOCK_HINT : PRESS_HINT);
+            } else {
                 setHint(DEFAULT_HINT);
                 setBadge('就绪');
             }
@@ -281,6 +290,38 @@
         flushScroll();
         releaseLeft();
         resetGesture();
+    }
+
+    // ------------------------------------------------------------------ #
+    // 临时禁用
+    // ------------------------------------------------------------------ #
+
+    function applyDisabled() {
+        if (!refs) return;
+        if (refs.pad) refs.pad.classList.toggle('pad-disabled', disabled);
+        if (refs.hintSub) refs.hintSub.textContent = disabled ? DISABLED_SUB_HINT : DEFAULT_SUB_HINT;
+        if (refs.powerText) refs.powerText.textContent = disabled ? '启用' : '禁用';
+        if (refs.powerButton) {
+            refs.powerButton.classList.toggle('is-pad-off', disabled);
+            refs.powerButton.title = disabled ? '启用触摸板手势' : '临时禁用触摸板手势';
+        }
+    }
+
+    function setDisabled(flag) {
+        const next = !!flag;
+        if (disabled === next) return;
+        disabled = next;
+        // 先收掉可能按住的手势，再切提示，免得左键停在按下状态。
+        releaseAll();
+        applyDisabled();
+        if (HD.haptic) HD.haptic(10);
+    }
+
+    function toggleDisabled() {
+        setDisabled(!disabled);
+        if (HD.ui.toast) {
+            HD.ui.toast.show(disabled ? '触摸板已临时禁用' : '触摸板已恢复', 'info');
+        }
     }
 
     // ------------------------------------------------------------------ #
@@ -302,12 +343,17 @@
             cursor: document.getElementById('virtual-cursor-follower'),
             badge: document.getElementById('cursor-delta-badge'),
             hint: document.getElementById('trackpad-hint-text'),
+            hintSub: document.getElementById('trackpad-hint-sub'),
+            powerButton: document.getElementById('btn-toggle-pad'),
+            powerText: document.getElementById('text-pad-power'),
         };
+
+        if (refs.powerButton) refs.powerButton.addEventListener('click', toggleDisabled);
 
         pad.addEventListener(
             'pointerdown',
             (event) => {
-                if (!isPadMode()) return;
+                if (disabled || !isPadMode()) return;
                 // 头部按钮、气泡键、方向盘都长在面板里，别被当成手势起点。
                 if (event.target.closest('button')) return;
                 if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -368,7 +414,7 @@
             'pointermove',
             (event) => {
                 const previous = pointers.get(event.pointerId);
-                if (!previous || !isPadMode()) return;
+                if (!previous || disabled || !isPadMode()) return;
                 event.preventDefault();
 
                 const dx = event.clientX - previous.x;
@@ -441,5 +487,11 @@
         });
     }
 
-    HD.ui.trackpad = { init, releaseAll, DEFAULT_HINT };
+    HD.ui.trackpad = {
+        init,
+        releaseAll,
+        setDisabled,
+        isDisabled: () => disabled,
+        DEFAULT_HINT,
+    };
 })(window);

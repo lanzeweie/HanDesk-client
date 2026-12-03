@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "HanDeck 客户端默认能力：本地存储 + 震动 + 外部链接",
+  "description": "HanDeck 客户端默认能力：本地存储 + 震动 + 外部链接 + 扫码",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -8,6 +8,7 @@
     "haptics:allow-vibrate",
     "haptics:allow-impact-feedback",
     "haptics:allow-selection-feedback",
-    "opener:default"
+    "opener:default",
+    "handeck-scanner:default"
   ]
 }

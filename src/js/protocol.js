@@ -102,6 +102,9 @@
                 trackArt: payload.thumbnail || '',
             });
             if (HD.ui && HD.ui.media) HD.ui.media.syncFromState();
+        } else if (event === 'TELEMETRY_UPDATED') {
+            // 遥测是只读状态，直接并进 host.state，渲染由 ui-telemetry 自己盯。
+            HD.state.patchHostState(hostId, frame.payload || {});
         } else if (event === 'ORDERLIST_PUSH') {
             const items = (frame.payload || {}).items || [];
             // 按主机存：切设备后不能再显示上一台的卡片，否则点下去只会换来「没有配置该动作」。

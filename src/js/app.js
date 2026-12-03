@@ -5,6 +5,53 @@
     const HD = (global.HanDeck = global.HanDeck || {});
     HD.ui = HD.ui || {};
 
+    // ------------------------------------------------------------------ #
+    // 启动开屏
+    // ------------------------------------------------------------------ #
+
+    const splash = (function () {
+        const node = document.getElementById('boot-splash');
+        const startedAt = Date.now();
+        let hidden = false;
+
+        function hide(force) {
+            if (hidden || !node) return;
+            hidden = true;
+            // 装配得再快也留半秒：开屏一闪而过反而像闪屏。
+            const wait = force ? 0 : Math.max(0, 480 - (Date.now() - startedAt));
+            setTimeout(() => {
+                node.classList.add('is-hidden');
+                setTimeout(() => node.remove(), 260);
+            }, wait);
+        }
+
+        // boot 抛异常时不能一直停在开屏上。
+        setTimeout(() => hide(true), 8000);
+        return { hide };
+    })();
+
+    // ------------------------------------------------------------------ #
+    // 应用名与原生窗口标题
+    // ------------------------------------------------------------------ #
+
+    function applyBranding() {
+        const name = HD.APP_NAME || 'HanDeck';
+        document.title = `${name} · 桌面智能遥控器`;
+        const meta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        if (meta) meta.setAttribute('content', name);
+
+        // 桌面外壳的原生标题也跟着语言走；移动端没有窗口标题，命令是空实现。
+        const core = global.__TAURI__ && global.__TAURI__.core;
+        if (core && typeof core.invoke === 'function') {
+            try {
+                const result = core.invoke('set_window_title', { title: name });
+                if (result && typeof result.catch === 'function') result.catch(() => {});
+            } catch (err) {
+                /* 老外壳没这条命令：沿用配置里的 HanDeck */
+            }
+        }
+    }
+
     const TAB_ACTIVE =
         'h-10 rounded-full bg-miBlue text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-sm shadow-blue-500/20';
     const TAB_IDLE =
@@ -140,10 +187,7 @@
             haptic(10);
             setStatus('');
             const input = document.getElementById('pair-link-input');
-            if (input) {
-                input.value = '';
-                setTimeout(() => input.focus(), 80);
-            }
+            if (input) input.value = '';
             const form = document.getElementById('pin-form');
             if (form) {
                 form.classList.add('hidden');
@@ -239,6 +283,55 @@
                 await connectFromText(text);
             } catch (err) {
                 setStatus('浏览器不让读剪贴板，长按输入框手动粘贴', 'error');
+            }
+        }
+
+        /** 扫码失败时把原生错误码翻成人话；认不出的走兜底。 */
+        const SCAN_ERRORS = {
+            camera_permission_denied: '没拿到相机权限，去系统设置里给这个应用打开相机',
+            camera_unavailable: '相机没启动起来，退出重进再试',
+        };
+
+        /** 真机扫码：调起后置摄像头，扫到就直接连，不用再点「连接」。 */
+        async function scanQr() {
+            const core = nativeCore();
+            const button = document.getElementById('btn-scan-qr');
+            if (!core || !button) return;
+
+            haptic(10);
+            button.disabled = true;
+            button.classList.add('opacity-60');
+            setStatus('把电脑上的二维码放进取景框');
+            try {
+                const outcome = await core.invoke('plugin:handeck-scanner|scan_qr');
+                if (!outcome) {
+                    setStatus('已取消扫码');
+                    return;
+                }
+                if (outcome.error) {
+                    setStatus(SCAN_ERRORS[outcome.error] || '扫码没打开，再试一次', 'error');
+                    haptic(20);
+                    return;
+                }
+                const text = String(outcome.text || '').trim();
+                if (!text) {
+                    setStatus('没扫到内容，再扫一次', 'error');
+                    haptic(20);
+                    return;
+                }
+                const input = document.getElementById('pair-link-input');
+                if (input) input.value = text;
+                await connectFromText(text);
+            } catch (err) {
+                setStatus('扫码没打开，再试一次', 'error');
+                debug.append('RX', {
+                    event: 'SCAN_FAILED',
+                    message: String((err && err.message) || err),
+                });
+                haptic(20);
+            } finally {
+                button.disabled = false;
+                button.classList.remove('opacity-60');
             }
         }
 
@@ -350,6 +443,22 @@
 
             const pinToggle = document.getElementById('btn-toggle-pin');
             if (pinToggle) pinToggle.addEventListener('click', togglePinForm);
+
+            const scanQrButton = document.getElementById('btn-scan-qr');
+            if (scanQrButton) {
+                // 浏览器里没有相机桥，按钮留着只会让人白点。
+                if (nativeCore()) {
+                    scanQrButton.classList.remove('hidden');
+                    scanQrButton.classList.add('flex');
+                    scanQrButton.addEventListener('click', scanQr);
+                    const hint = document.getElementById('pair-hint');
+                    if (hint) {
+                        hint.textContent = '电脑右下角托盘点「配对新手机」，点下面的「扫码配对」扫弹出的二维码。';
+                    }
+                } else {
+                    scanQrButton.remove();
+                }
+            }
 
             const scanButton = document.getElementById('btn-scan-lan');
             if (scanButton) {
@@ -476,16 +585,19 @@
 
     async function boot() {
         bindStaticControls();
+        applyBranding();
         // 先把标题栏填上，别让副标题空着闪一下再被 await 后的渲染盖掉。
         HD.ui.hosts.syncHeader();
 
         HD.ui.sliders.init();
+        HD.ui.telemetry.init();
         HD.ui.trackpad.init();
         HD.ui.dpad.init();
         HD.ui.media.init();
         HD.ui.receipt.init();
         HD.ui.bento.init();
         HD.ui.update.init();
+        HD.ui.about.init();
         pairing.init();
 
         HD.state.on((reason) => {
@@ -499,6 +611,9 @@
         HD.ui.hosts.render();
         HD.ui.hosts.syncAll();
         HD.ui.bento.render();
+
+        // 第一次打开：三个气泡把「添加设备 / 版本号 / 自定指令」讲一遍，关掉后不再出现。
+        HD.ui.onboarding.init();
 
         debug.append('RX', {
             event: 'APP_READY',
@@ -519,6 +634,9 @@
             HD.pool.handleVisibility();
         });
         if (global.lucide) global.lucide.createIcons();
+
+        // 主界面已经装配好，收掉开屏。
+        splash.hide();
 
         // 版本检查放最后且不 await：最多 3 秒，连不上就当没更新，绝不影响启动。
         HD.ui.update.autoCheck();

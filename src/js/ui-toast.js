@@ -28,7 +28,7 @@
         container.appendChild(toast);
         setTimeout(() => {
             toast.style.opacity = '0';
-            toast.style.transform = 'translateY(-8px)';
+            toast.style.transform = 'translateY(8px)';
             toast.style.transition = 'all 0.2s ease';
             setTimeout(() => toast.remove(), FADE_MS);
         }, HOLD_MS);

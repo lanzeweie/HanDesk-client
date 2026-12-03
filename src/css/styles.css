@@ -1,5 +1,5 @@
 /* HanDeck 客户端自定义样式
-   补充 Tailwind CDN 覆盖不到的部分；色板与阴影在 index.html 的 tailwind.config 里。 */
+   补充 Tailwind 覆盖不到的部分；色板与阴影在 tailwind.config.js 里。 */
 
 /* 全局防误触与家庭极简质感 */
 * {
@@ -220,11 +220,221 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
     animation: miPulse 2.4s infinite ease-in-out;
 }
 
-/* 顶部气泡动画 */
+/* 底部气泡动画：从下方浮起 */
 @keyframes toastPopIn {
-    0% { transform: translateY(-16px) scale(0.94); opacity: 0; }
+    0% { transform: translateY(16px) scale(0.94); opacity: 0; }
     100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 .toast-pop {
     animation: toastPopIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 硬件状态条图标：本地 SVG，用 mask 着色。
+   不用 inline <svg> 是因为状态条每 2 秒刷新一次，内联大段路径会反复重排；
+   mask 化的图标只占一个盒子，改颜色只改 background-color。 */
+.telemetry-icon {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    background-color: currentColor;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: contain;
+    mask-size: contain;
+}
+.telemetry-icon-cpu {
+    -webkit-mask-image: url('../icons/cpu.svg');
+    mask-image: url('../icons/cpu.svg');
+}
+.telemetry-icon-mem {
+    -webkit-mask-image: url('../icons/memory-stick.svg');
+    mask-image: url('../icons/memory-stick.svg');
+}
+.telemetry-icon-gpu {
+    -webkit-mask-image: url('../icons/gpu.svg');
+    mask-image: url('../icons/gpu.svg');
+}
+
+/* ==================== 首次启动教程 ====================
+   遮罩、高亮框、气泡和箭头全用 CSS 画，不加图片。
+   遮罩透明度压得很低：整页布局仍然看得清，只是把可点区域盖住。
+   位置由 js/ui-onboarding.js 按锚点实时计算，这里只管长相。 */
+#tutorial-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 46;
+    opacity: 0;
+    transition: opacity 0.18s ease-out;
+}
+#tutorial-overlay.is-open {
+    display: block;
+}
+#tutorial-overlay.is-ready {
+    opacity: 1;
+}
+
+/* 显隐自己管：不借用工具类，样式表缺一份也不会变成挡住全屏的透明层。 */
+.tutorial-bubble.is-hidden,
+.tutorial-spot.is-hidden {
+    display: none;
+}
+
+.tutorial-scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.14);
+}
+
+.tutorial-spot {
+    position: fixed;
+    border: 2px solid rgba(13, 132, 255, 0.85);
+    box-shadow: 0 0 0 5px rgba(13, 132, 255, 0.14), 0 0 24px rgba(13, 132, 255, 0.18);
+    pointer-events: none;
+    transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out;
+}
+.tutorial-spot[data-spot="version"] {
+    border-radius: 8px;
+}
+.tutorial-spot[data-spot="add"],
+.tutorial-spot[data-spot="matrix"] {
+    border-radius: 999px;
+}
+
+.tutorial-bubble {
+    position: fixed;
+    padding: 11px 13px;
+    background: #FFFFFF;
+    border: 1px solid #EAECEF;
+    border-radius: 18px;
+    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.16);
+    transform: translateY(5px);
+    transition: transform 0.18s ease-out;
+}
+#tutorial-overlay.is-ready .tutorial-bubble {
+    transform: none;
+}
+
+.tutorial-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.tutorial-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.tutorial-icon svg {
+    width: 13px;
+    height: 13px;
+}
+.tutorial-icon-blue {
+    background: #E8F3FF;
+    color: #0D84FF;
+}
+.tutorial-icon-green {
+    background: #E5F7F3;
+    color: #00B578;
+}
+.tutorial-title {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    color: #191B1F;
+}
+.tutorial-text {
+    margin: 7px 0 0;
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: #5A616B;
+}
+.tutorial-list {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.tutorial-list li {
+    position: relative;
+    padding-left: 11px;
+    font-size: 11px;
+    line-height: 1.55;
+    color: #5A616B;
+}
+.tutorial-list li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 6px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #0D84FF;
+}
+
+/* 箭头是个旋转 45° 的小方块，两条边描出来就是气泡的尖角。 */
+.tutorial-arrow {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: #FFFFFF;
+    transform: rotate(45deg);
+}
+.tutorial-bubble[data-side="right"] .tutorial-arrow {
+    left: -6px;
+    border-left: 1px solid #EAECEF;
+    border-bottom: 1px solid #EAECEF;
+}
+.tutorial-bubble[data-side="bottom"] .tutorial-arrow {
+    top: -6px;
+    border-left: 1px solid #EAECEF;
+    border-top: 1px solid #EAECEF;
+}
+.tutorial-bubble[data-side="top"] .tutorial-arrow {
+    bottom: -6px;
+    border-right: 1px solid #EAECEF;
+    border-bottom: 1px solid #EAECEF;
+}
+
+#btn-tutorial-done {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 46px;
+    padding: 0 32px;
+    border-radius: 999px;
+    background: #0D84FF;
+    color: #FFFFFF;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    box-shadow: 0 10px 28px rgba(13, 132, 255, 0.34);
+    transition: transform 0.1s ease-out;
+}
+#btn-tutorial-done:active {
+    transform: translateX(-50%) scale(0.96);
+}
+
+/* 触摸板临时禁用：手势层不再拦截原生滚动，光晕与光标也不再出现。
+   只影响触摸板模式；快捷键模式的面板由 .pad-scrolling 自己管理。 */
+#trackpad-surface.pad-disabled {
+    background: linear-gradient(165deg, #F4F5F8 0%, #EFF1F5 100%);
+    touch-action: auto;
+}
+#trackpad-surface.pad-disabled .finger-glow {
+    display: none;
+}
+#btn-toggle-pad.is-pad-off {
+    background: #F1F2F5;
+    color: #868C98;
 }

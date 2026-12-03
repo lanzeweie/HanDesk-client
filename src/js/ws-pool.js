@@ -112,6 +112,15 @@
             sockets.delete(host.id);
             const wasOnline = !!HD.state.getHost(host.id)?.online;
             HD.state.patchHost(host.id, { online: false, connectionState: 'disconnected' });
+            // 断线后状态条不能留着上一次的数字：那些值已经过期了，
+            // 显示成 "--%" 比显示一个假数字诚实。
+            HD.state.patchHostState(host.id, {
+                cpu: null,
+                mem: null,
+                gpu: null,
+                gpu_temp: null,
+                cpu_temp: null,
+            });
             if (wasOnline && HD.ui && HD.ui.hosts) {
                 HD.ui.hosts.render();
                 HD.ui.hosts.syncHeader();

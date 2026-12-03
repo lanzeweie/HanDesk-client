@@ -1,0 +1,18 @@
+[package]
+name = "tauri-plugin-handeck-scanner"
+version = "0.1.0"
+description = "HanDeck 手机端扫码：真机配对时调起后置摄像头读二维码"
+authors = ["HanDeck"]
+edition = "2021"
+links = "tauri-plugin-handeck-scanner"
+build = "build.rs"
+
+[lib]
+name = "tauri_plugin_handeck_scanner"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+tauri = { version = "2", default-features = false }
+serde = { version = "1", features = ["derive"] }
