@@ -149,11 +149,26 @@
             }
         }
 
+        function open() {
+            const drawer = document.getElementById('debug-drawer');
+            if (!drawer) return;
+            drawer.classList.remove('hidden');
+            if (HD.ui.back) HD.ui.back.push('debug', close);
+        }
+
+        function close() {
+            const drawer = document.getElementById('debug-drawer');
+            if (!drawer) return;
+            drawer.classList.add('hidden');
+            if (HD.ui.back) HD.ui.back.release('debug');
+        }
+
         function toggle() {
             const drawer = document.getElementById('debug-drawer');
             if (!drawer) return;
             haptic(10);
-            drawer.classList.toggle('hidden');
+            if (drawer.classList.contains('hidden')) open();
+            else close();
         }
 
         function clear() {
@@ -161,7 +176,7 @@
             if (list) list.innerHTML = '';
         }
 
-        return { append, toggle, clear, setEnabled };
+        return { append, open, close, toggle, clear, setEnabled };
     })();
 
     HD.ui.debug = debug;
@@ -209,11 +224,13 @@
             const pinInput = document.getElementById('pair-pin-input');
             if (pinInput) pinInput.value = '';
             modal.classList.remove('hidden');
+            if (HD.ui.back) HD.ui.back.push('pairing', close);
         }
 
         function close() {
             const modal = document.getElementById('pairing-modal');
             if (modal) modal.classList.add('hidden');
+            if (HD.ui.back) HD.ui.back.release('pairing');
         }
 
         async function persistHost(host) {

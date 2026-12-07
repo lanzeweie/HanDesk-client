@@ -121,6 +121,7 @@
         if (backdrop) backdrop.classList.add('hidden');
         openRunId = null;
         setKill('hidden');
+        if (HD.ui.back) HD.ui.back.release('receipt');
     }
 
     // ------------------------------------------------------------------ #
@@ -272,6 +273,7 @@
         scrollToBottom();
         setKill(session.finished ? 'hidden' : 'idle');
         backdrop.classList.remove('hidden');
+        if (HD.ui.back) HD.ui.back.push('receipt', closeSheet);
         return true;
     }
 

@@ -15,6 +15,7 @@
     const DEBUG_KEY = 'handeck_debug_btn';
 
     let closeTimer = null;
+    let openFrame = 0;
 
     /** 取译文。i18n 缺失时退回原文。 */
     function t(text, vars) {
@@ -75,7 +76,7 @@
         // 关掉就等于收起了入口：已经摊开的报文面板一起收掉，别留下一个没有入口的面板。
         if (!visible) {
             const drawer = el('debug-drawer');
-            if (drawer && !drawer.classList.contains('hidden') && HD.ui.debug) HD.ui.debug.toggle();
+            if (drawer && !drawer.classList.contains('hidden') && HD.ui.debug) HD.ui.debug.close();
         }
     }
 
@@ -129,8 +130,11 @@
         }
         syncInfo();
         modal.classList.remove('hidden');
+        // 打开就压一条历史：系统返回先关抽屉，而不是直接退出 app。
+        if (HD.ui.back) HD.ui.back.push('about', close);
         // 同一帧里改 display 和 transform 不会触发过渡，推到下一帧再加 is-open。
-        global.requestAnimationFrame(() => {
+        openFrame = global.requestAnimationFrame(() => {
+            openFrame = 0;
             modal.classList.add('is-open');
             if (sheet) sheet.style.transform = '';
         });
@@ -140,7 +144,13 @@
     function close() {
         const modal = el('about-modal');
         const sheet = el('about-sheet');
-        if (!modal || !modal.classList.contains('is-open')) return;
+        if (HD.ui.back) HD.ui.back.release('about');
+        if (!modal || modal.classList.contains('hidden')) return;
+        // 刚点开就返回：is-open 还没加上，这一帧也得作废，不然抽屉会自己弹出来。
+        if (openFrame) {
+            global.cancelAnimationFrame(openFrame);
+            openFrame = 0;
+        }
         modal.classList.remove('is-open');
         if (sheet) {
             sheet.classList.remove('dragging');

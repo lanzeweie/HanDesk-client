@@ -157,12 +157,14 @@
     function openModal() {
         const modal = el('update-modal');
         if (modal) modal.classList.remove('hidden');
+        if (HD.ui.back) HD.ui.back.push('update', closeModal);
     }
 
     function closeModal() {
         modalToken += 1;
         const modal = el('update-modal');
         if (modal) modal.classList.add('hidden');
+        if (HD.ui.back) HD.ui.back.release('update');
     }
 
     function showUpdate(info) {

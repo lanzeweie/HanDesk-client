@@ -229,6 +229,7 @@
         visible = true;
         overlay.classList.add('is-open');
         overlay.removeAttribute('aria-hidden');
+        if (HD.ui.back) HD.ui.back.push('tutorial', close);
         try {
             layout();
         } finally {
@@ -242,6 +243,7 @@
         const overlay = el('tutorial-overlay');
         visible = false;
         markSeen();
+        if (HD.ui.back) HD.ui.back.release('tutorial');
         if (overlay) {
             overlay.classList.remove('is-ready');
             overlay.classList.remove('is-open');

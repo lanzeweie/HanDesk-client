@@ -35,9 +35,12 @@
         ].join(' ');
     }
 
-    /** 卡片根上挂 --tone-rgb，卡内元素用 .mi-tone-* 取色。 */
-    function toneStyle(item) {
-        return '--tone-rgb:' + accentRgb(item);
+    /** 卡片根上挂 --tone-rgb，卡内元素用 .mi-tone-* 取色。
+        只能走 CSSOM：Tauri 打包时会给 CSP 注入内联样式指纹，同一策略里出现 hash 后
+        'unsafe-inline' 就作废，用 setAttribute('style') 写的自定义属性会被整条丢弃，
+        卡片在本体里全退回主题蓝。element.style 不受这条策略约束。 */
+    function applyTone(card, item) {
+        card.style.setProperty('--tone-rgb', accentRgb(item));
     }
 
     let pendingConfirm = null;
@@ -78,7 +81,7 @@
                 // 按压反馈只能用 active，不能用 hover：触屏上 :hover 会粘在这张卡上，
                 // 点完颜色一直不褪，直到去点别的地方（这就是「点一下就走」的卡变灰不恢复）。
                 card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] active:bg-miMute transition select-none`;
-                card.setAttribute('style', toneStyle(item));
+                applyTone(card, item);
                 card.innerHTML = `
                     <div class="flex items-start justify-between gap-2">
                         <div class="w-10 h-10 rounded-2xl flex items-center justify-center mi-tone-soft">
@@ -111,7 +114,7 @@
                         ? 'mi-tone-wash mi-tone-line'
                         : 'bg-miCard border-miBorder/80'
                 }`;
-                card.setAttribute('style', toneStyle(item));
+                applyTone(card, item);
                 card.innerHTML = `
                     <div class="flex items-center justify-between">
                         <div class="w-10 h-10 rounded-2xl flex items-center justify-center transition ${
@@ -140,7 +143,7 @@
                 card.addEventListener('click', () => triggerToggle(item));
             } else if (item.type === 'slider') {
                 card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col gap-3 select-none`;
-                card.setAttribute('style', toneStyle(item));
+                applyTone(card, item);
                 card.innerHTML = `
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-3 min-w-0">
@@ -352,12 +355,14 @@
             });
         };
         backdrop.classList.remove('hidden');
+        if (HD.ui.back) HD.ui.back.push('confirm', closeConfirmSheet);
     }
 
     function closeConfirmSheet() {
         const backdrop = document.getElementById('confirm-sheet-backdrop');
         if (backdrop) backdrop.classList.add('hidden');
         pendingConfirm = null;
+        if (HD.ui.back) HD.ui.back.release('confirm');
     }
 
     function init() {
