@@ -39,6 +39,25 @@
         只能走 CSSOM：Tauri 打包时会给 CSP 注入内联样式指纹，同一策略里出现 hash 后
         'unsafe-inline' 就作废，用 setAttribute('style') 写的自定义属性会被整条丢弃，
         卡片在本体里全退回主题蓝。element.style 不受这条策略约束。 */
+    const ICON_NAME_RE = /^[a-z0-9-]{1,32}$/;
+
+    function isCustomIcon(item) {
+        return !!(HD.iconCache && HD.iconCache.isUrl(item && item.icon));
+    }
+
+    function safeBuiltinIcon(item) {
+        const name = String((item && item.icon) || '').trim();
+        return ICON_NAME_RE.test(name) ? name : 'circle';
+    }
+
+    function mountCardIcon(card, item) {
+        if (!isCustomIcon(item)) return;
+        const slot = card.querySelector('[data-role="icon-slot"]');
+        if (slot && HD.iconCache) {
+            HD.iconCache.mount(slot, item.icon, '<i data-lucide="circle" class="w-5 h-5 text-miTextSub"></i>');
+        }
+    }
+
     function applyTone(card, item) {
         card.style.setProperty('--tone-rgb', accentRgb(item));
     }
@@ -78,14 +97,17 @@
 
             if (item.type === 'button') {
                 const isRunning = !!(HD.ui.receipt && HD.ui.receipt.isRunning(item.action_id));
+                const customIcon = isCustomIcon(item);
                 // 按压反馈只能用 active，不能用 hover：触屏上 :hover 会粘在这张卡上，
                 // 点完颜色一直不褪，直到去点别的地方（这就是「点一下就走」的卡变灰不恢复）。
                 card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] active:bg-miMute transition select-none`;
                 applyTone(card, item);
                 card.innerHTML = `
                     <div class="flex items-start justify-between gap-2">
-                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center mi-tone-soft">
-                            <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
+                        <div data-role="icon-slot" class="w-10 h-10 rounded-2xl flex items-center justify-center ${
+                            customIcon ? 'overflow-hidden' : 'mi-tone-soft'
+                        }">
+                            ${customIcon ? '' : `<i data-lucide="${safeBuiltinIcon(item)}" class="w-5 h-5"></i>`}
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             ${
@@ -104,11 +126,13 @@
                         <div class="text-[11px] text-miTextSub mt-0.5 truncate" data-role="subtitle"></div>
                     </div>
                 `;
+                mountCardIcon(card, item);
                 card.querySelector('[data-role="title"]').textContent = item.title;
                 card.querySelector('[data-role="subtitle"]').textContent = item.subtitle || '';
                 card.addEventListener('click', () => triggerButton(item));
             } else if (item.type === 'toggle') {
                 const isOn = !!item.value;
+                const customIcon = isCustomIcon(item);
                 card.className = `${span} rounded-[22px] p-4 border transition cursor-pointer active:scale-[0.97] flex flex-col justify-between gap-3.5 select-none shadow-mi-card ${
                     isOn
                         ? 'mi-tone-wash mi-tone-line'
@@ -117,10 +141,14 @@
                 applyTone(card, item);
                 card.innerHTML = `
                     <div class="flex items-center justify-between">
-                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center transition ${
-                            isOn ? 'mi-tone-solid shadow-sm' : 'bg-miFill text-miTextSub'
+                        <div data-role="icon-slot" class="w-10 h-10 rounded-2xl flex items-center justify-center transition ${
+                            customIcon
+                                ? 'overflow-hidden'
+                                : isOn
+                                ? 'mi-tone-solid shadow-sm'
+                                : 'bg-miFill text-miTextSub'
                         }">
-                            <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
+                            ${customIcon ? '' : `<i data-lucide="${safeBuiltinIcon(item)}" class="w-5 h-5"></i>`}
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             <div class="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
@@ -137,18 +165,22 @@
                         }" data-role="subtitle"></div>
                     </div>
                 `;
+                mountCardIcon(card, item);
                 card.querySelector('[data-role="title"]').textContent = item.title;
                 card.querySelector('[data-role="subtitle"]').textContent =
                     `${t(isOn ? '已开启' : '已关闭')} · ${item.subtitle || ''}`;
                 card.addEventListener('click', () => triggerToggle(item));
             } else if (item.type === 'slider') {
+                const customIcon = isCustomIcon(item);
                 card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col gap-3 select-none`;
                 applyTone(card, item);
                 card.innerHTML = `
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-10 h-10 rounded-2xl mi-tone-soft flex items-center justify-center shrink-0">
-                                <i data-lucide="${item.icon || 'circle'}" class="w-5 h-5"></i>
+                            <div data-role="icon-slot" class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                                customIcon ? 'overflow-hidden' : 'mi-tone-soft'
+                            }">
+                                ${customIcon ? '' : `<i data-lucide="${safeBuiltinIcon(item)}" class="w-5 h-5"></i>`}
                             </div>
                             <div class="min-w-0">
                                 <div class="text-[13px] font-semibold text-miTextMain truncate" data-role="title"></div>
@@ -159,6 +191,7 @@
                     </div>
                     <input type="range" class="mi-range" data-role="range">
                 `;
+                mountCardIcon(card, item);
                 card.querySelector('[data-role="title"]').textContent = item.title;
                 card.querySelector('[data-role="subtitle"]').textContent = item.subtitle || '';
                 const valueEl = card.querySelector('[data-role="value"]');
