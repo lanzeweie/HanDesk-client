@@ -2,7 +2,9 @@
    - 启动后静默查一次 GitHub 最新 release，最多等 3 秒；连不上就当没更新，界面完全不受影响。
    - 有新版本才弹窗，弹窗随时能关（右上角 x 或点空白处）；关掉不记任何状态，下次启动照常检查。
    - 只有点「跳过本次版本」才记下这个版本号，往后只有更高的版本才会再弹。
-   - 手动入口是「关于与外观」抽屉里的「检查更新」：不管有没有更新都给结果。 */
+   - 手动入口是「关于与外观」抽屉里的「检查更新」：不管有没有更新都给结果。
+   - 下载交给系统浏览器，应用内不碰安装包。给两个直链：直连 GitHub，和套了国内
+     加速镜像的那一份，网络不通时用户自己换另一个。 */
 (function (global) {
     'use strict';
 
@@ -16,12 +18,15 @@
 
     const REPO = 'lanzeweie/HanDesk-client';
     const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
-    const DOWNLOAD_URL = `https://github.com/${REPO}/releases/latest`;
+    // 安装包直链：latest 恒链永远指向最新 release，发新版不用改这里；代价是资产名必须固定，
+    // 所以指向构建产物一直沿用的 app-arm64-v8a-release.apk。
+    const APK_URL = `https://github.com/${REPO}/releases/latest/download/app-arm64-v8a-release.apk`;
+    const APK_URL_CN = `https://gh-proxy.org/${APK_URL}`;
     const TIMEOUT_MS = 3000;
     const SKIP_KEY = 'handeck_skipped_version';
     const VERSION_RE = /\d+(?:\.\d+)*/;
 
-    let latestRelease = null; // 本次运行查到的结果，两个按钮都用它
+    let latestRelease = null; // 本次运行查到的结果，跳过按钮要拿它的版本号
     let dismissAction = 'close'; // 单按钮当前表示「关闭」还是「重试」
     // 每关一次窗口加一：手动检查途中用户把窗口关了，回来的结果就不能再弹一次。
     let modalToken = 0;
@@ -98,7 +103,6 @@
             return {
                 version,
                 notes: String((payload && payload.body) || '').trim(),
-                url: String((payload && payload.html_url) || DOWNLOAD_URL),
             };
         } catch (err) {
             // 超时 / 断网 / CORS 被拦 / 返回不是 JSON：一律当作没查到。
@@ -244,11 +248,20 @@
         const closeButton = el('btn-close-update');
         if (closeButton) closeButton.addEventListener('click', closeModal);
 
+        // 两个按钮都开系统浏览器下载同一个安装包，只是地址不同。
         const downloadButton = el('btn-update-download');
         if (downloadButton) {
             downloadButton.addEventListener('click', () => {
                 if (HD.haptic) HD.haptic(10);
-                openExternal((latestRelease && latestRelease.url) || DOWNLOAD_URL);
+                openExternal(APK_URL_CN);
+            });
+        }
+
+        const directButton = el('btn-update-direct');
+        if (directButton) {
+            directButton.addEventListener('click', () => {
+                if (HD.haptic) HD.haptic(10);
+                openExternal(APK_URL);
             });
         }
 

@@ -285,7 +285,8 @@
         // 版本更新
         // ------------------------------------------------------------------ //
         '发现新版本': 'Update available',
-        '前往下载': 'Download',
+        '国内加速下载': 'Download (CN proxy)',
+        '从 GitHub 下载': 'Download from GitHub',
         '跳过本次版本': 'Skip this version',
         '检查更新': 'Check for updates',
         '检查更新失败': 'Update check failed',
