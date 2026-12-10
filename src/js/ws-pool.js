@@ -144,6 +144,34 @@
         });
     }
 
+    /** 电脑名与版本以服务端为准：AUTH_OK 与 SERVER_INFO 共用同一套比对。 */
+    function serverIdentity(host, payload) {
+        const version = payload.server_version || null;
+        const name = String(payload.server_name || '').trim();
+        // patchHost 会就地改同一个对象，所以变化必须在 patch 之前算出来。
+        return {
+            version,
+            name,
+            versionChanged: !!version && version !== host.version,
+            nameChanged: !!name && name !== host.name,
+        };
+    }
+
+    /** 电脑改名 / 升级版本后对齐本地记录，并让顶栏当场跟着变。 */
+    function applyServerIdentity(host, identity) {
+        if (!identity.nameChanged && !identity.versionChanged) return;
+        HD.state.patchHost(host.id, {
+            ...(identity.versionChanged ? { version: identity.version } : {}),
+            ...(identity.nameChanged ? { name: identity.name } : {}),
+        });
+        // 名字和版本号跟着主机一起存，下次打开 App 连上之前也能显示对。
+        HD.store.saveHosts(HD.state.get().hosts).catch(() => {});
+        if (HD.ui && HD.ui.hosts) {
+            HD.ui.hosts.render();
+            HD.ui.hosts.syncHeader();
+        }
+    }
+
     async function handleFrame(host, ws, frame) {
         const type = frame.event;
 
@@ -167,25 +195,18 @@
         }
 
         if (type === 'AUTH_OK') {
-            const payload = frame.payload || {};
-            const serverVersion = payload.server_version || null;
-            const serverName = String(payload.server_name || '').trim();
-            // 电脑名永远以服务端为准：电脑上改名后手机连一次就跟着变。
-            const nameChanged = !!serverName && serverName !== host.name;
-            // 下面 patchHost 会就地改同一个对象，所以版本/名字的变化要提前算。
-            const versionChanged = !!serverVersion && serverVersion !== host.version;
+            const identity = serverIdentity(host, frame.payload || {});
             HD.state.patchHost(host.id, {
                 online: true,
                 connectionState: 'ready',
                 needsRepair: false,
                 offlineAt: 0,
-                version: serverVersion,
-                ...(nameChanged ? { name: serverName } : {}),
+                version: identity.version,
+                ...(identity.nameChanged ? { name: identity.name } : {}),
             });
             clearConnectTimer(host.id);
             touch(host.id);
-            // 名字和版本号跟着主机一起存，下次打开 App 连上之前也能显示对。
-            if (nameChanged || versionChanged) {
+            if (identity.nameChanged || identity.versionChanged) {
                 HD.store.saveHosts(HD.state.get().hosts).catch(() => {});
             }
             if (HD.ui && HD.ui.hosts) {
@@ -206,6 +227,12 @@
                 const isActive = HD.state.getActiveHost()?.id === host.id;
                 if (isActive) HD.ui.toast.show(t('已连接「{name}」', { name: host.name }), 'success');
             }
+            return;
+        }
+
+        if (type === 'SERVER_INFO') {
+            // 电脑上改了名：连接不动，顶栏当场跟着变，不用等重连。
+            applyServerIdentity(host, serverIdentity(host, frame.payload || {}));
             return;
         }
 
