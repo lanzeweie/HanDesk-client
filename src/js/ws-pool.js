@@ -1,5 +1,6 @@
 /* 连接池：每条主机一条 WebSocket，负责鉴权握手与心跳。
-   断线不自动重连：掉线后由界面弹出「当前设备未连接」，什么时候再连由用户点。 */
+   断了不排定时重连：掉线后由界面弹出「当前设备未连接」供手动点「立即连接」，
+   只在回到前台或网络恢复时补一次（离线设备直接试连，假在线探活判死后顺手补连一次）。 */
 (function (global) {
     'use strict';
 
@@ -42,6 +43,8 @@
                 pinging: false,
                 // 这一次是用户自己点的「立即连接」：失败要当场告诉他，不能静默。
                 manualAttempt: false,
+                // 仅由回到前台/网络恢复触发的验活置位：本轮判死后补连一次，用完即清。
+                recoverOnFail: false,
             });
         }
         return sessions.get(hostId);
@@ -215,6 +218,7 @@
             }
             if (HD.ui && HD.ui.sliders) HD.ui.sliders.syncFromState();
             session(host.id).manualAttempt = false;
+            session(host.id).recoverOnFail = false;
             startHeartbeat(host.id);
             // 就绪后拉一次完整状态与指令列表
             HD.protocol
@@ -237,6 +241,7 @@
         }
 
         if (type === 'AUTH_FAIL') {
+            session(host.id).recoverOnFail = false;
             const code = frame.code;
             if (code === DEVICE_NOT_PAIRED || code === DEVICE_REVOKED) {
                 HD.state.patchHost(host.id, { online: false, needsRepair: true, connectionState: 'disconnected' });
@@ -256,6 +261,7 @@
 
         if (type === 'SERVER_CLOSING') {
             // 电脑端托盘退出了：标离线，提示用户，等他手动再连。
+            session(host.id).recoverOnFail = false;
             HD.state.patchHost(host.id, {
                 online: false,
                 connectionState: 'disconnected',
@@ -311,9 +317,10 @@
             await HD.protocol.sendTo(host, 'PING', { client_ts: Date.now() }, { silent: true });
             await pong;
             state.missCount = 0;
+            state.recoverOnFail = false;
         } catch (err) {
             state.missCount += 1;
-            if (strict || state.missCount >= MAX_PONG_MISS) {
+            if (strict || state.recoverOnFail || state.missCount >= MAX_PONG_MISS) {
                 console.warn('[pool] 收不到 PONG，判定掉线', hostId);
                 teardown(host, ws);
             }
@@ -334,8 +341,8 @@
      * 一条连接作废：清心跳/看门狗、踢出池子、标离线。
      * close 事件、心跳丢包、建连超时三个来源都走这里，收尾只有一条路径。
      *
-     * 这里**不排重连**：断了就是断了，界面弹「当前设备未连接」，
-     * 什么时候再连由用户点「立即连接」——不是每 5 秒自己爬起来试一次。
+     * 这里**不排定时重连**：断了就是断了，界面弹「当前设备未连接」等用户点「立即连接」，
+     * 只在回到前台或网络恢复时补一次，绝不每几秒自己爬起来轮询。
      *
      * 被服务端顶替的旧连接也会触发 close，若它也删 socket、清心跳，
      * 会把新连接一起带走（实测每 8~17 秒掉一次），所以必须认准「当前这条」。
@@ -344,6 +351,8 @@
         const current = sockets.get(host.id);
         if (ws && current !== ws) return;
         const state = session(host.id);
+        const shouldRecover = state.recoverOnFail;
+        state.recoverOnFail = false;
         clearConnectTimer(host.id);
         stopHeartbeat(host.id);
         sockets.delete(host.id);
@@ -389,11 +398,19 @@
                 HD.ui.toast.show(t('连不上「{name}」，确认电脑端在运行', { name: host.name }), 'warn');
             }
         }
+        // 只在回到前台或网络恢复时补一次：假在线的半开连接本轮探活判死后顺手重连。
+        if (shouldRecover) {
+            const latest = HD.state.getHost(host.id);
+            if (latest && latest.sessionKey && !latest.needsRepair) {
+                connect(latest);
+            }
+        }
     }
 
     function disconnect(hostId) {
         const state = session(hostId);
         state.manualAttempt = false;
+        state.recoverOnFail = false;
         clearConnectTimer(hostId);
         stopHeartbeat(hostId);
         const ws = getSocket(hostId);
@@ -415,6 +432,7 @@
         const state = session(hostId);
         state.missCount = 0;
         state.manualAttempt = true;
+        state.recoverOnFail = false;
         connect(host, { force: true });
     }
 
@@ -434,18 +452,23 @@
         pingOnce(hostId, true);
     }
 
-    function probeAll() {
-        for (const host of HD.state.get().hosts) probe(host.id);
-    }
-
-    /** App 从后台切回前台：逐台验一次活，死连接不会继续冒充在线。 */
+    /** 回到前台或网络恢复：在线的验一次活（判死后补连一次），离线且有密钥的顺手重连一次（失败不弹提示）。 */
     function handleVisibility() {
         if (document.visibilityState !== 'visible') return;
-        probeAll();
+        for (const host of HD.state.orderedHosts()) {
+            if (host.online) {
+                if (host.sessionKey && !host.needsRepair) {
+                    session(host.id).recoverOnFail = true;
+                }
+                probe(host.id);
+            } else if (host.sessionKey && !host.needsRepair) {
+                connect(host);
+            }
+        }
     }
 
     function bootstrap() {
-        for (const host of HD.state.get().hosts) {
+        for (const host of HD.state.orderedHosts()) {
             if (host.sessionKey) connect(host);
         }
     }
@@ -457,7 +480,6 @@
         disconnect,
         reconnectNow,
         probe,
-        probeAll,
         handleVisibility,
         bootstrap,
     };

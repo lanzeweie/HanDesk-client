@@ -7,7 +7,7 @@
 
     // 客户端自己的版本号：与 src-tauri/tauri.conf.json 的 `version` 保持一致，
     // 浏览器预览没有构建产物可读，只能在这里写死一份。
-    HD.VERSION = '4.0.1';
+    HD.VERSION = '4.0.2';
 
     // 界面品牌名恒为 HanDeck。中文名「涵涵轻控」只出现在安装包信息里
     // （exe 文件属性 / 安装器 / Android launcher 名称），不进界面文案。
@@ -121,17 +121,34 @@
 
     function getActiveHost() {
         const active = appState.hosts.find((h) => h.id === appState.activeHostId);
-        return active || appState.hosts[0] || null;
+        return active || orderedHosts()[0] || null;
     }
 
     function getHost(hostId) {
         return appState.hosts.find((h) => h.id === hostId) || null;
     }
 
+    /** 按「在线优先 → 使用次数 → 最近使用 → 原序」返回副本，不改 appState.hosts 的存储顺序。 */
+    function orderedHosts() {
+        return appState.hosts
+            .map((host, index) => ({ host, index }))
+            .sort((a, b) => {
+                const onlineDiff = (b.host.online ? 1 : 0) - (a.host.online ? 1 : 0);
+                if (onlineDiff !== 0) return onlineDiff;
+                const countDiff = (Number(b.host.useCount) || 0) - (Number(a.host.useCount) || 0);
+                if (countDiff !== 0) return countDiff;
+                const usedDiff = (Number(b.host.lastUsedAt) || 0) - (Number(a.host.lastUsedAt) || 0);
+                if (usedDiff !== 0) return usedDiff;
+                return a.index - b.index;
+            })
+            .map((item) => item.host);
+    }
+
     function setHosts(hosts) {
         appState.hosts = Array.isArray(hosts) ? hosts : [];
         if (!appState.hosts.some((h) => h.id === appState.activeHostId)) {
-            appState.activeHostId = appState.hosts.length ? appState.hosts[0].id : null;
+            const first = orderedHosts()[0];
+            appState.activeHostId = first ? first.id : null;
         }
         emit('hosts');
     }
@@ -147,7 +164,8 @@
     function removeHost(hostId) {
         appState.hosts = appState.hosts.filter((h) => h.id !== hostId);
         if (appState.activeHostId === hostId) {
-            appState.activeHostId = appState.hosts.length ? appState.hosts[0].id : null;
+            const first = orderedHosts()[0];
+            appState.activeHostId = first ? first.id : null;
         }
         emit('hosts');
     }
@@ -209,6 +227,7 @@
         get,
         getActiveHost,
         getHost,
+        orderedHosts,
         setHosts,
         addHost,
         removeHost,

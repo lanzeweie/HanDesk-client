@@ -237,6 +237,8 @@
             host.online = false;
             host.needsRepair = false;
             host.state = host.state || {};
+            host.useCount = 1;
+            host.lastUsedAt = Date.now();
             await HD.store.saveSessionKey(host.id, host.sessionKey);
             HD.state.addHost(host);
             await HD.store.saveHosts(HD.state.get().hosts);
@@ -612,6 +614,8 @@
             host.needsRepair = false;
             host.version = host.version || null;
             host.state = host.state || {};
+            host.useCount = Number(host.useCount) || 0;
+            host.lastUsedAt = Number(host.lastUsedAt) || 0;
             host.sessionKey = await HD.store.loadSessionKey(host.id);
         }
         HD.state.setHosts(hosts);
@@ -692,9 +696,9 @@
             HD.pool.handleVisibility();
         });
         // 有些 WebView 从后台回来只派发 pageshow、不派发 visibilitychange；
-        // 网络刚恢复也要立刻探一次，不然得干等一个心跳周期。
+        // 网络恢复也走同一入口：在线的验活，离线的顺手试连一次。
         window.addEventListener('pageshow', () => HD.pool.handleVisibility());
-        window.addEventListener('online', () => HD.pool.probeAll());
+        window.addEventListener('online', () => HD.pool.handleVisibility());
         if (global.lucide) global.lucide.createIcons();
 
         // 主界面已经装配好，收掉开屏。

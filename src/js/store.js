@@ -52,6 +52,8 @@
             name: host.name,
             ip: host.ip,
             state: host.state || {},
+            useCount: Number(host.useCount) || 0,
+            lastUsedAt: Number(host.lastUsedAt) || 0,
         };
     }
 
@@ -70,21 +72,29 @@
         return Array.isArray(local.hosts) ? local.hosts : [];
     }
 
+    // 串行化 hosts 落盘：并发调用按发起顺序排队写，避免旧快照反过来覆盖新状态。
+    let hostsWriteQueue = Promise.resolve();
+
     async function saveHosts(hosts) {
         const payload = hosts.map(stripRuntimeFields);
-        const store = await getStore();
-        if (store) {
-            try {
-                await store.set(HOSTS_KEY, payload);
-                await store.save();
-                return;
-            } catch (err) {
-                console.warn('[store] 写入主机列表失败，落回 localStorage', err);
+        const task = hostsWriteQueue.then(async () => {
+            const store = await getStore();
+            if (store) {
+                try {
+                    await store.set(HOSTS_KEY, payload);
+                    await store.save();
+                    return;
+                } catch (err) {
+                    console.warn('[store] 写入主机列表失败，落回 localStorage', err);
+                }
             }
-        }
-        const local = readLocal();
-        local.hosts = payload;
-        writeLocal(local);
+            const local = readLocal();
+            local.hosts = payload;
+            writeLocal(local);
+        });
+        // 队列尾巴吞掉异常避免后续写入卡死，返回给调用方的 task 照常向上抛错。
+        hostsWriteQueue = task.catch(() => {});
+        return task;
     }
 
     async function loadSessionKey(deviceId) {

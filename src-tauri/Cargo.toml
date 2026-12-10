@@ -1,6 +1,6 @@
 [package]
 name = "handeck-client"
-version = "4.0.1"
+version = "4.0.2"
 description = "HanDeck 手机端遥控器"
 authors = ["HanDeck"]
 edition = "2021"

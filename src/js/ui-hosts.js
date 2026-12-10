@@ -14,7 +14,7 @@
     const LONG_PRESS_MS = 550;
     const MOVE_TOLERANCE_PX = 10;
     // 掉线满 5 秒才弹卡片：Wi-Fi 抖一下不该闪一张「当前设备未连接」出来。
-    // 卡片出来后一直留着，连不连由用户点「立即连接」，客户端不再自己重试。
+    // 卡片出来后一直留着，连不连由用户点「立即连接」，客户端不做定时重试。
     const OFFLINE_PROMPT_MS = 5000;
 
     let offlinePromptTimer = null;
@@ -25,7 +25,8 @@
         container.innerHTML = '';
 
         const state = HD.state.get();
-        for (const host of state.hosts) {
+        let activeButton = null;
+        for (const host of HD.state.orderedHosts()) {
             const isActive = host.id === state.activeHostId;
             const button = document.createElement('button');
             button.type = 'button';
@@ -54,6 +55,7 @@
             `;
             button.querySelector('span.truncate').textContent = host.name;
             bindHostButton(button, host);
+            if (isActive) activeButton = button;
             container.appendChild(button);
         }
 
@@ -71,15 +73,24 @@
         container.appendChild(addButton);
 
         if (global.lucide) global.lucide.createIcons();
+        // 排序变化后当前设备的胶囊可能被挤出横向视口，无动画带回可见区。
+        if (activeButton && activeButton.scrollIntoView) {
+            activeButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
     }
 
     function selectHost(hostId) {
         const state = HD.state.get();
         if (state.activeHostId === hostId) return;
+        const target = HD.state.getHost(hostId);
+        if (!target) return;
         if (HD.haptic) HD.haptic(10);
+        HD.state.patchHost(hostId, {
+            useCount: (Number(target.useCount) || 0) + 1,
+            lastUsedAt: Date.now(),
+        });
+        HD.store.saveHosts(HD.state.get().hosts).catch(() => {});
         HD.state.setActiveHost(hostId);
-        render();
-        syncAll();
         // 新主机的指令列表要马上拉一次：内存里留的是它自己那份，可能是空的或过期的。
         // 只在切换时发，不放进渲染路径，免得每帧一条 GET_ORDERLIST。
         if (HD.ui.bento) HD.ui.bento.syncOrderList();
