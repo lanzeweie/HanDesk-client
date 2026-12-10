@@ -169,7 +169,7 @@
                             isOn ? 'mi-tone-fg' : 'text-miTextSub'
                         }" data-role="subtitle"></div>
                     </div>
-                    <div class="flex items-center min-w-0">
+                    <div class="flex items-center justify-end min-w-0">
                         <span class="inline-flex items-center gap-1.5 text-[10px] ${
                             isOn ? 'font-semibold mi-tone-fg' : 'font-medium text-miTextSub'
                         }">
