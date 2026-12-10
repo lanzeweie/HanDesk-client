@@ -1,25 +1,45 @@
-/* 自定义 URL 图标缓存：内存 Map + IndexedDB 持久化，CORS 受限时自动退回原生 img 缓存。 */
+/* 自定义图片图标的二级缓存：内存 Map + IndexedDB 持久化。
+   真正的拉取、格式校验、SVG 清洗都在电脑端做（服务端 /icons/<key>），这里只负责
+   把同一张图在重绘时零闪烁地贴回去——卡片每次重渲染都会重建 DOM，没有这层
+   会看到图标闪一下。 */
 (function (global) {
     'use strict';
 
     const HD = (global.HanDeck = global.HanDeck || {});
 
     const URL_RE = /^https?:\/\/[^\s"'<>]+$/i;
+    // 服务端下发的外链图标是 `/icons/<sha256 前 24 位>`：相对路径，跟着当前主机走。
+    const CACHE_PATH_RE = /^\/icons\/[0-9a-f]{24}$/;
     const URL_MAX = 512;
     const DB_NAME = 'handeck_icon_cache_v1';
     const STORE_NAME = 'icons';
     const MAX_BYTES = 2 * 1024 * 1024;
     const MAX_ENTRIES = 200;
-    const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
     // 内存一级缓存：url -> objectUrl，重渲染卡片时同步命中、零闪烁。
     const memCache = new Map();
     const inflight = new Map();
     let dbPromise = null;
 
+    function isRemotePath(value) {
+        return CACHE_PATH_RE.test(String(value || '').trim());
+    }
+
+    /** 是不是「自定义图片图标」：服务端缓存路径，或旧版本留下的直链。 */
     function isUrl(value) {
         const s = String(value || '').trim();
-        return s.length > 0 && s.length <= URL_MAX && URL_RE.test(s);
+        if (!s) return false;
+        if (isRemotePath(s)) return true;
+        return s.length <= URL_MAX && URL_RE.test(s);
+    }
+
+    /** `/icons/<key>` 要补成当前这台电脑的地址：一控多机时主机 IP 是变的。 */
+    function resolveUrl(value) {
+        const s = String(value || '').trim();
+        if (!isRemotePath(s)) return isUrl(s) ? s : '';
+        const host = HD.state && HD.state.getActiveHost ? HD.state.getActiveHost() : null;
+        const address = host && host.ip ? String(host.ip) : '';
+        return address ? `http://${address}${s}` : '';
     }
 
     function openDb() {
@@ -133,16 +153,10 @@
 
         const task = (async () => {
             const rec = await readRecord(url);
-            if (rec && rec.blob) {
-                const objectUrl = rememberBlob(url, rec.blob);
-                // 超期在后台静默刷新，不阻塞当前展示
-                if (Date.now() - (rec.updatedAt || 0) > TTL_MS) {
-                    fetchAndCache(url).catch(() => {});
-                }
-                return objectUrl;
-            }
+            if (rec && rec.blob) return rememberBlob(url, rec.blob);
+            // 服务端已经按 URL 做过新鲜度管理，key 就是链接的哈希：换链接等于换 key，
+            // 所以客户端这边不需要再拿时间戳去轮询刷新。
             const cached = await fetchAndCache(url);
-            // 图床不开放 CORS 时，退回原始 URL 走 <img> 与浏览器原生 HTTP 缓存
             return cached || url;
         })().finally(() => {
             inflight.delete(url);
@@ -159,8 +173,8 @@
     }
 
     function mount(slot, rawUrl, fallbackHtml) {
-        const url = String(rawUrl || '').trim();
-        if (!slot || !isUrl(url)) {
+        const url = resolveUrl(rawUrl);
+        if (!slot || !url) {
             fallback(slot, fallbackHtml);
             return;
         }

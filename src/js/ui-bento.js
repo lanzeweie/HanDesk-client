@@ -65,7 +65,7 @@
     let pendingConfirm = null;
 
     function runningPillHtml() {
-        return `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miBlueSoft text-miBlue mi-dot-pulse">${t(
+        return `<span class="inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-full bg-miBlueSoft text-miBlue"><span class="w-1.5 h-1.5 rounded-full bg-miBlue mi-dot-pulse"></span>${t(
             '运行中'
         )}</span>`;
     }
@@ -100,31 +100,41 @@
                 const customIcon = isCustomIcon(item);
                 // 按压反馈只能用 active，不能用 hover：触屏上 :hover 会粘在这张卡上，
                 // 点完颜色一直不褪，直到去点别的地方（这就是「点一下就走」的卡变灰不恢复）。
-                card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col justify-between gap-3.5 cursor-pointer active:scale-[0.97] active:bg-miMute transition select-none`;
+                card.className = `${span} h-[124px] bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card px-3.5 py-3 flex flex-col justify-between cursor-pointer active:scale-[0.97] active:bg-miMute transition select-none`;
                 applyTone(card, item);
+                // 底栏只在真有事要说时出现：没有状态、也没有下一层可点，就是一张干净的卡。
+                // 「等待完成」的卡有回执能翻，给它一个 `>`；启动即走点完就散，不给。
+                const status = isRunning
+                    ? runningPillHtml()
+                    : item.require_confirm
+                    ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miRedSoft text-miRed">${t(
+                          '需确认'
+                      )}</span>`
+                    : '';
+                const chevron = item._wait
+                    ? '<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-miTextFaint shrink-0"></i>'
+                    : '';
+                const hasFoot = !!(status || chevron);
+                // 没有底栏的卡把下半张让给说明：两行变三行，34 个字才站得住。
                 card.innerHTML = `
-                    <div class="flex items-start justify-between gap-2">
-                        <div data-role="icon-slot" class="w-10 h-10 rounded-2xl flex items-center justify-center ${
-                            customIcon ? 'overflow-hidden' : 'mi-tone-soft'
-                        }">
-                            ${customIcon ? '' : `<i data-lucide="${safeBuiltinIcon(item)}" class="w-5 h-5"></i>`}
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div data-role="icon-slot" class="w-9 h-9 rounded-[14px] flex items-center justify-center shrink-0 ${
+                                customIcon ? 'overflow-hidden' : 'mi-tone-soft'
+                            }">
+                                ${customIcon ? '' : `<i data-lucide="${safeBuiltinIcon(item)}" class="w-5 h-5"></i>`}
+                            </div>
+                            <div class="flex-1 min-w-0 text-[13px] font-semibold leading-[1.25] text-miTextMain line-clamp-2" data-role="title"></div>
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            ${
-                                isRunning
-                                    ? runningPillHtml()
-                                    : item.require_confirm
-                                    ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-miRedSoft text-miRed">${t(
-                                          '需确认'
-                                      )}</span>`
-                                    : '<i data-lucide="chevron-right" class="w-4 h-4 text-miTextFaint"></i>'
-                            }
-                        </div>
+                        <div class="text-[11px] text-miTextSub leading-[1.4] ${
+                            hasFoot ? 'line-clamp-2' : 'line-clamp-3'
+                        }" data-role="subtitle"></div>
                     </div>
-                    <div>
-                        <div class="text-[13px] font-semibold text-miTextMain" data-role="title"></div>
-                        <div class="text-[11px] text-miTextSub mt-0.5 truncate" data-role="subtitle"></div>
-                    </div>
+                    ${
+                        hasFoot
+                            ? `<div class="flex items-center justify-between gap-2 min-w-0"><div class="flex items-center gap-1.5 min-w-0">${status}</div>${chevron}</div>`
+                            : ''
+                    }
                 `;
                 mountCardIcon(card, item);
                 card.querySelector('[data-role="title"]').textContent = item.title;
@@ -133,63 +143,66 @@
             } else if (item.type === 'toggle') {
                 const isOn = !!item.value;
                 const customIcon = isCustomIcon(item);
-                card.className = `${span} rounded-[22px] p-4 border transition cursor-pointer active:scale-[0.97] flex flex-col justify-between gap-3.5 select-none shadow-mi-card ${
+                // 底色即状态：开 = 主题色浅铺底 + 实心图标块，关 = 白底 + 灰图标块。
+                // 卡内不放拨动开关，状态交给底栏那一行（规范 §3）。
+                card.className = `${span} h-[124px] rounded-[22px] px-3.5 py-3 border transition cursor-pointer active:scale-[0.97] flex flex-col justify-between select-none shadow-mi-card ${
                     isOn
                         ? 'mi-tone-wash mi-tone-line'
                         : 'bg-miCard border-miBorder/80'
                 }`;
                 applyTone(card, item);
                 card.innerHTML = `
-                    <div class="flex items-center justify-between">
-                        <div data-role="icon-slot" class="w-10 h-10 rounded-2xl flex items-center justify-center transition ${
-                            customIcon
-                                ? 'overflow-hidden'
-                                : isOn
-                                ? 'mi-tone-solid shadow-sm'
-                                : 'bg-miFill text-miTextSub'
-                        }">
-                            ${customIcon ? '' : `<i data-lucide="${safeBuiltinIcon(item)}" class="w-5 h-5"></i>`}
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            <div class="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                                isOn ? 'mi-tone-solid justify-end' : 'bg-miMute justify-start'
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div data-role="icon-slot" class="w-9 h-9 rounded-[14px] flex items-center justify-center shrink-0 transition ${
+                                customIcon
+                                    ? 'overflow-hidden'
+                                    : isOn
+                                    ? 'mi-tone-solid shadow-sm'
+                                    : 'bg-miFill text-miTextSub'
                             }">
-                                <div class="w-5 h-5 rounded-full bg-miCard shadow-sm"></div>
+                                ${customIcon ? '' : `<i data-lucide="${safeBuiltinIcon(item)}" class="w-5 h-5"></i>`}
                             </div>
+                            <div class="flex-1 min-w-0 text-[13px] font-semibold leading-[1.25] text-miTextMain line-clamp-2" data-role="title"></div>
                         </div>
-                    </div>
-                    <div>
-                        <div class="text-[13px] font-semibold text-miTextMain" data-role="title"></div>
-                        <div class="text-[11px] mt-0.5 truncate ${
-                            isOn ? 'mi-tone-fg font-medium' : 'text-miTextSub'
+                        <div class="text-[11px] leading-[1.4] line-clamp-2 ${
+                            isOn ? 'mi-tone-fg' : 'text-miTextSub'
                         }" data-role="subtitle"></div>
+                    </div>
+                    <div class="flex items-center min-w-0">
+                        <span class="inline-flex items-center gap-1.5 text-[10px] ${
+                            isOn ? 'font-semibold mi-tone-fg' : 'font-medium text-miTextSub'
+                        }">
+                            <span class="w-1.5 h-1.5 rounded-full ${
+                                isOn ? 'mi-tone-solid' : 'bg-miTextFaint'
+                            }"></span>
+                            ${t(isOn ? '已开启' : '已关闭')}
+                        </span>
                     </div>
                 `;
                 mountCardIcon(card, item);
                 card.querySelector('[data-role="title"]').textContent = item.title;
-                card.querySelector('[data-role="subtitle"]').textContent =
-                    `${t(isOn ? '已开启' : '已关闭')} · ${item.subtitle || ''}`;
+                card.querySelector('[data-role="subtitle"]').textContent = item.subtitle || '';
                 card.addEventListener('click', () => triggerToggle(item));
             } else if (item.type === 'slider') {
                 const customIcon = isCustomIcon(item);
-                card.className = `${span} bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card p-4 flex flex-col gap-3 select-none`;
+                // 数值胶囊留在顶行右侧，底栏整条宽度都让给滑轨，半宽卡也有足够行程。
+                card.className = `${span} h-[124px] bg-miCard rounded-[22px] border border-miBorder/80 shadow-mi-card px-3.5 py-3 flex flex-col justify-between select-none`;
                 applyTone(card, item);
                 card.innerHTML = `
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <div data-role="icon-slot" class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div data-role="icon-slot" class="w-9 h-9 rounded-[14px] flex items-center justify-center shrink-0 ${
                                 customIcon ? 'overflow-hidden' : 'mi-tone-soft'
                             }">
                                 ${customIcon ? '' : `<i data-lucide="${safeBuiltinIcon(item)}" class="w-5 h-5"></i>`}
                             </div>
-                            <div class="min-w-0">
-                                <div class="text-[13px] font-semibold text-miTextMain truncate" data-role="title"></div>
-                                <div class="text-[11px] text-miTextSub mt-0.5 truncate" data-role="subtitle"></div>
-                            </div>
+                            <div class="flex-1 min-w-0 text-[13px] font-semibold leading-[1.25] text-miTextMain line-clamp-2" data-role="title"></div>
+                            <span class="text-[12px] font-bold px-2 py-0.5 rounded-full mi-tone-soft tabular-nums shrink-0" data-role="value"></span>
                         </div>
-                        <span class="text-xs font-bold px-2.5 py-1 rounded-full mi-tone-soft tabular-nums" data-role="value"></span>
+                        <div class="text-[11px] text-miTextSub leading-[1.4] line-clamp-2" data-role="subtitle"></div>
                     </div>
-                    <input type="range" class="mi-range" data-role="range">
+                    <input type="range" class="mi-range w-full" data-role="range">
                 `;
                 mountCardIcon(card, item);
                 card.querySelector('[data-role="title"]').textContent = item.title;

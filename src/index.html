@@ -10,8 +10,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="HanDeck">
     <!-- CSP：与 src-tauri/tauri.conf.json 里的那条逐字一致。
-         同源真实文件（hash-core.js / pbkdf2-worker.js）走 'self'，所以 worker 不能用 blob:。 -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss: http: https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+         同源真实文件（hash-core.js / pbkdf2-worker.js）走 'self'，所以 worker 不能用 blob:。
+         blob: 是图标二级缓存转出来的 objectURL；http/https 是电脑端 /icons/<key> 的局域网地址。 -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; font-src 'self' data:; connect-src 'self' ws: wss: http: https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
     <title data-i18n>HanDeck · 桌面智能遥控器</title>
 
     <!-- 启动开屏：内联在 head，且排在任何 CDN 资源之前。

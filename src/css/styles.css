@@ -555,3 +555,11 @@ input[type="range"].mi-range::-webkit-slider-thumb:active {
 [data-theme="dark"] .mi-tone-wash {
     background: rgb(var(--tone-rgb, 13 132 255) / 0.22);
 }
+
+/* 卡片文本不再卡字数：一行长串（无空格英文、URL、整段废话）必须能在卡内折断，
+   否则 line-clamp 拦不住它，卡片会被顶宽。省略号是最后一道，不是唯一一道。 */
+#bento-grid-container [data-role="title"],
+#bento-grid-container [data-role="subtitle"] {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
