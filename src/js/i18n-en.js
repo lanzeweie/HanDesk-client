@@ -232,6 +232,7 @@
         '扫描中…': 'Scanning…',
         '正在扫描同一局域网的电脑…': 'Scanning your network…',
         '没扫到，手动填 IP': 'Nothing found — enter the IP manually',
+        '找到 {count} 台，选一台再填口令': 'Found {count} — pick one and enter the PIN',
         '找到 {count} 台：{names}': 'Found {count}: {names}',
         '扫描失败，手动填 IP': 'Scan failed — enter the IP manually',
         '电脑右下角托盘点「配对新手机」，点下面的「扫码配对」扫弹出的二维码。':

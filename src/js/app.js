@@ -203,10 +203,6 @@
             haptic(10);
             form.classList.toggle('hidden');
             form.classList.toggle('flex', !form.classList.contains('hidden'));
-            if (!form.classList.contains('hidden')) {
-                const ip = document.getElementById('pair-host-ip');
-                if (ip) setTimeout(() => ip.focus(), 60);
-            }
         }
 
         function open() {
@@ -223,6 +219,7 @@
             }
             const pinInput = document.getElementById('pair-pin-input');
             if (pinInput) pinInput.value = '';
+            renderScannedHosts([]);
             modal.classList.remove('hidden');
             if (HD.ui.back) HD.ui.back.push('pairing', close);
         }
@@ -421,7 +418,35 @@
             return core && typeof core.invoke === 'function' ? core : null;
         }
 
-        /** 局域网扫描：把第一台电脑的 IP 填进输入框，省得用户去电脑上翻 IP。 */
+        /** 渲染扫描到的局域网主机下拉框，并把选中项 IP 同步到输入框。 */
+        function renderScannedHosts(hosts) {
+            const select = document.getElementById('pair-host-select');
+            const ipInput = document.getElementById('pair-host-ip');
+            if (!select) return;
+            select.textContent = '';
+            if (!hosts || !hosts.length) {
+                select.classList.add('hidden');
+                select.onchange = null;
+                return;
+            }
+            for (const host of hosts) {
+                const ip = String(host.ip).trim();
+                const name = String(host.name || host.hostname || '').trim();
+                const option = document.createElement('option');
+                option.value = ip;
+                // 设备名是电脑自己报的，只走 textContent，不拼 HTML。
+                option.textContent = name && name !== ip ? `${name} · ${ip}` : ip;
+                select.appendChild(option);
+            }
+            select.selectedIndex = 0;
+            select.classList.remove('hidden');
+            if (ipInput) ipInput.value = select.value;
+            select.onchange = () => {
+                if (ipInput) ipInput.value = select.value;
+            };
+        }
+
+        /** 局域网扫描：列出同一网段里的电脑供选择，默认把第一台 IP 填进输入框。 */
         async function scanLan() {
             const core = nativeCore();
             const button = document.getElementById('btn-scan-lan');
@@ -436,17 +461,13 @@
                 const found = await core.invoke('scan_mdns');
                 const hosts = (Array.isArray(found) ? found : []).filter((h) => h && h.ip);
                 if (!hosts.length) {
+                    renderScannedHosts([]);
                     setStatus(t('没扫到，手动填 IP'), 'error');
                     return;
                 }
-                const ipInput = document.getElementById('pair-host-ip');
-                if (ipInput) ipInput.value = String(hosts[0].ip);
-                // 设备名是电脑自己报的，只走 textContent，不拼 HTML。
-                const names = hosts.map((h) => String(h.name || h.hostname || h.ip)).join(t('、'));
-                setStatus(t('找到 {count} 台：{names}', { count: hosts.length, names }), 'ok');
+                renderScannedHosts(hosts);
+                setStatus(t('找到 {count} 台，选一台再填口令', { count: hosts.length }), 'ok');
                 if (hosts.length > 1) haptic(12);
-                const pinInput = document.getElementById('pair-pin-input');
-                if (ipInput && pinInput && !pinInput.value) setTimeout(() => pinInput.focus(), 60);
             } catch (err) {
                 setStatus(t('扫描失败，手动填 IP'), 'error');
             } finally {
