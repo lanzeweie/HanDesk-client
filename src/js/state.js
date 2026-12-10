@@ -7,7 +7,7 @@
 
     // 客户端自己的版本号：与 src-tauri/tauri.conf.json 的 `version` 保持一致，
     // 浏览器预览没有构建产物可读，只能在这里写死一份。
-    HD.VERSION = '4.0.0';
+    HD.VERSION = '4.0.1';
 
     // 界面品牌名恒为 HanDeck。中文名「涵涵轻控」只出现在安装包信息里
     // （exe 文件属性 / 安装器 / Android launcher 名称），不进界面文案。
