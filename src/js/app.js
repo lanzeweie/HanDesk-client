@@ -187,6 +187,10 @@
 
     const pairing = (function () {
         const DEFAULT_PORT = 5202;
+        // 每次开/关配对弹窗都加一：扫描要跑 5 秒，回来时靠它确认结果还属于当前这一次。
+        let pairSession = 0;
+        // 只允许最后一次点击的扫描收尾：旧扫描回来时别把新一轮的按钮状态踩掉。
+        let scanTicket = 0;
 
         function setStatus(text, tone) {
             const el = document.getElementById('pair-status');
@@ -208,6 +212,7 @@
         function open() {
             const modal = document.getElementById('pairing-modal');
             if (!modal) return;
+            pairSession += 1;
             haptic(10);
             setStatus('');
             const input = document.getElementById('pair-link-input');
@@ -217,6 +222,8 @@
                 form.classList.add('hidden');
                 form.classList.remove('flex');
             }
+            const ipInput = document.getElementById('pair-host-ip');
+            if (ipInput) ipInput.value = '';
             const pinInput = document.getElementById('pair-pin-input');
             if (pinInput) pinInput.value = '';
             renderScannedHosts([]);
@@ -225,6 +232,7 @@
         }
 
         function close() {
+            pairSession += 1;
             const modal = document.getElementById('pairing-modal');
             if (modal) modal.classList.add('hidden');
             if (HD.ui.back) HD.ui.back.release('pairing');
@@ -451,6 +459,8 @@
             const core = nativeCore();
             const button = document.getElementById('btn-scan-lan');
             if (!core || !button) return;
+            const session = pairSession;
+            const ticket = ++scanTicket;
             const label = button.querySelector('.js-scan-label');
             haptic(10);
             button.disabled = true;
@@ -459,6 +469,7 @@
             setStatus(t('正在扫描同一局域网的电脑…'));
             try {
                 const found = await core.invoke('scan_mdns');
+                if (session !== pairSession) return;
                 const hosts = (Array.isArray(found) ? found : []).filter((h) => h && h.ip);
                 if (!hosts.length) {
                     renderScannedHosts([]);
@@ -469,11 +480,16 @@
                 setStatus(t('找到 {count} 台，选一台再填口令', { count: hosts.length }), 'ok');
                 if (hosts.length > 1) haptic(12);
             } catch (err) {
+                if (session !== pairSession) return;
+                renderScannedHosts([]);
                 setStatus(t('扫描失败，手动填 IP'), 'error');
             } finally {
-                button.disabled = false;
-                button.classList.remove('opacity-60');
-                if (label) label.textContent = t('扫描局域网');
+                // 只有最后一次点击的那轮扫描负责收尾，避免旧扫描把新一轮的「扫描中…」抹掉。
+                if (ticket === scanTicket) {
+                    button.disabled = false;
+                    button.classList.remove('opacity-60');
+                    if (label) label.textContent = t('扫描局域网');
+                }
             }
         }
 
