@@ -307,6 +307,7 @@
                 name: replyPayload.device_name || t('HanDeck 电脑'),
                 ip: address,
                 sessionKey,
+                serverId: replyPayload.server_id || null,
                 version: replyPayload.server_version || null,
             };
         } finally {
@@ -354,6 +355,7 @@
                 name: replyPayload.device_name || parsed.name,
                 ip: address,
                 sessionKey: parsed.key,
+                serverId: replyPayload.server_id || null,
                 version: replyPayload.server_version || null,
             };
         } finally {
@@ -374,6 +376,23 @@
         return t(map[reason] || '配对失败，请在电脑上重新点「配对新设备」');
     }
 
+    /**
+     * 校验 AUTH_OK 带回来的服务端证明。
+     * 换 IP 后要自动改写地址，必须先过这一关：明文 mDNS 谁都能伪造，
+     * 没有它，同网段的人广播一个假身份就能把手机骗过去。
+     */
+    async function verifyServerAuth(sessionKey, message, expectedHex) {
+        const expected = String(expectedHex || '').trim().toLowerCase();
+        if (!expected) return false;
+        const actual = await computeHmacSha256(sessionKey, message);
+        if (actual.length !== expected.length) return false;
+        let diff = 0;
+        for (let i = 0; i < actual.length; i += 1) {
+            diff |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
+        }
+        return diff === 0;
+    }
+
     HD.auth = {
         computeHmacSha256,
         computeSignature,
@@ -382,6 +401,7 @@
         randomNonce,
         parsePairUrl,
         buildAuthResponse,
+        verifyServerAuth,
         pairWithLink,
         pairWithPin,
     };

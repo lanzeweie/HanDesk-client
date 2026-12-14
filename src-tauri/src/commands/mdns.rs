@@ -14,6 +14,8 @@ const POLL_SLICE: Duration = Duration::from_millis(300);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MdnsHost {
+    /// 电脑的稳定标识（TXT `id`）：换 IP、换实例名都不变，手机靠它认回同一台。
+    pub id: Option<String>,
     pub name: String,
     pub ip: String,
     pub port: u16,
@@ -55,7 +57,22 @@ fn scan_blocking() -> Result<Vec<MdnsHost>, String> {
                     continue;
                 }
                 hosts.push(MdnsHost {
-                    name: mdns_sd::instance_name_unescaped(&resolved.fullname).to_string(),
+                    // 实例名里带着每次启动都会变的随机短码，标识只能从 TXT 拿。
+                    // 空值和非 UTF-8 都会退化成 Some("")/None，统一按「没有」处理。
+                    id: resolved
+                        .get_property_val_str("id")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string),
+                    // TXT 的 name 才是用户起的设备名；实例名只是 ASCII 兜底。
+                    name: resolved
+                        .get_property_val_str("name")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .unwrap_or_else(|| {
+                            mdns_sd::instance_name_unescaped(&resolved.fullname).to_string()
+                        }),
                     ip,
                     port: resolved.get_port(),
                 });

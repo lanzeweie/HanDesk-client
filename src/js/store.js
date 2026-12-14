@@ -51,6 +51,9 @@
             id: host.id,
             name: host.name,
             ip: host.ip,
+            // 电脑的稳定标识：换 IP 后靠它认出同一台，不能只存地址。
+            serverId: host.serverId || null,
+            version: host.version || null,
             state: host.state || {},
             useCount: Number(host.useCount) || 0,
             lastUsedAt: Number(host.lastUsedAt) || 0,

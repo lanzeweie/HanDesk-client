@@ -45,6 +45,10 @@
                 manualAttempt: false,
                 // 仅由回到前台/网络恢复触发的验活置位：本轮判死后补连一次，用完即清。
                 recoverOnFail: false,
+                // 本轮是不是「拿 mDNS 候选地址试连」：试连失败不再重扫，免得原地打转。
+                wasCandidate: false,
+                // 服务端自己说「我要关了」：这是正常下线，不做重发现。
+                serverClosing: false,
             });
         }
         return sessions.get(hostId);
@@ -97,7 +101,18 @@
         }
 
         const state = session(host.id);
-        const url = `ws://${host.ip}/ws`;
+        state.serverClosing = false;
+        // 候选地址只用于一次尝试：连上（并验签）才写回 host.ip，失败就丢掉。
+        const target = String(opts.address || host.ip || '').trim();
+        state.wasCandidate = !!opts.address;
+        // 握手上下文只属于这一条连接：挑战值、nonce、候选地址都塞在闭包里，
+        // 不走共享的 session —— 否则并发重连（force）会互相串台。
+        const handshake = {
+            candidate: opts.address ? target : null,
+            challenge: '',
+            nonce: '',
+        };
+        const url = `ws://${target}/ws`;
         let ws;
         try {
             ws = new WebSocket(url);
@@ -134,7 +149,7 @@
                 console.warn('[pool] 收到非 JSON 帧');
                 return;
             }
-            handleFrame(host, ws, frame);
+            handleFrame(host, ws, frame, handshake);
         });
 
         ws.addEventListener('close', (event) => {
@@ -175,30 +190,111 @@
         }
     }
 
-    async function handleFrame(host, ws, frame) {
+    async function handleFrame(host, ws, frame, handshake) {
+        // 被顶替的旧连接迟到的帧一律丢掉：否则它能把新连接的状态改掉。
+        if (sockets.get(host.id) !== ws) return;
         const type = frame.event;
 
         if (type === 'AUTH_CHALLENGE') {
+            const payload = frame.payload || {};
+            const challenge = payload.challenge;
+            const serverId = String(payload.server_id || '');
+            // 换地址的前提是「对面说得出的身份和记录一致」。它讲不出身份，
+            // 就说明 mDNS 那条广告不足以信任，不能把凭据交给它。
+            if (handshake.candidate && !serverId) {
+                trace('WS_CANDIDATE_NO_ID', { host: host.name, address: handshake.candidate });
+                teardown(host, ws);
+                return;
+            }
+            // 旧 IP 被另一台（新版）HanDeck 占用：别把 device_id 和 HMAC 交给它。
+            // 这一步只挡住诚实的同网段机器，挡不住复制 server_id 的冒牌主机——
+            // 真正的门槛是 AUTH_OK 里的 server_hmac。
+            if (host.serverId && serverId && host.serverId !== serverId) {
+                trace('WS_WRONG_HOST', { host: host.name, expected: host.serverId, got: serverId });
+                teardown(host, ws);
+                return;
+            }
+            handshake.challenge = String(challenge || '');
             HD.state.patchHost(host.id, { connectionState: 'auth_verifying' });
-            const challenge = (frame.payload || {}).challenge;
-            const payload = {
+            const authPayload = {
                 device_id: host.id,
                 hmac: await HD.auth.buildAuthResponse(host.sessionKey, challenge),
             };
+            if (sockets.get(host.id) !== ws) return;
             const ts = Date.now();
             const nonce = HD.auth.randomNonce(8);
+            handshake.nonce = nonce;
+            const sig = await HD.auth.computeSignature(
+                host.sessionKey,
+                'AUTH_RESPONSE',
+                authPayload,
+                ts,
+                nonce
+            );
+            if (sockets.get(host.id) !== ws) return;
             HD.protocol.sendRaw(ws, {
                 type: 'AUTH_RESPONSE',
-                payload,
+                payload: authPayload,
                 nonce,
                 ts,
-                sig: await HD.auth.computeSignature(host.sessionKey, 'AUTH_RESPONSE', payload, ts, nonce),
+                sig,
             });
             return;
         }
 
         if (type === 'AUTH_OK') {
-            const identity = serverIdentity(host, frame.payload || {});
+            const payload = frame.payload || {};
+            const proof = String(payload.server_hmac || '');
+            const serverId = String(payload.server_id || '');
+
+            // 带身份的 AUTH_OK 必须同时带证明（两者同版上线，缺一个就不正常）。
+            if (serverId && !proof) {
+                trace('WS_SERVER_ID_WITHOUT_PROOF', { host: host.name });
+                teardown(host, ws);
+                return;
+            }
+            // 换地址必须验签：没有证明的 AUTH_OK 一律不认，哪怕它自称在线。
+            if (handshake.candidate && !proof) {
+                trace('WS_CANDIDATE_NO_PROOF', { host: host.name, address: handshake.candidate });
+                teardown(host, ws);
+                return;
+            }
+
+            let verified = false;
+            if (proof) {
+                if (!handshake.challenge || !handshake.nonce) {
+                    trace('WS_PROOF_WITHOUT_HANDSHAKE', { host: host.name });
+                    teardown(host, ws);
+                    return;
+                }
+                verified = await HD.auth.verifyServerAuth(
+                    host.sessionKey,
+                    `server:${handshake.challenge}:${handshake.nonce}`,
+                    proof
+                );
+                if (sockets.get(host.id) !== ws) return;
+                if (!verified) {
+                    trace('WS_SERVER_PROOF_FAILED', { host: host.name });
+                    teardown(host, ws);
+                    return;
+                }
+            }
+
+            // 记录里已经有身份，对面却报另一个：不是原来那台，断开去重发现。
+            if (host.serverId && serverId && host.serverId !== serverId) {
+                trace('WS_SERVER_ID_MISMATCH', { host: host.name, expected: host.serverId, got: serverId });
+                teardown(host, ws);
+                return;
+            }
+
+            const identity = serverIdentity(host, payload);
+            // 身份回填只发生在「本地还没有 + 验签通过」；新地址同理，二者都不许凭空写。
+            const nextServerId = !host.serverId && serverId && verified ? serverId : null;
+            const nextIp =
+                handshake.candidate && handshake.candidate !== host.ip && verified
+                    ? handshake.candidate
+                    : null;
+            if (nextIp) trace('WS_REBIND', { host: host.name, from: host.ip, to: nextIp });
             HD.state.patchHost(host.id, {
                 online: true,
                 connectionState: 'ready',
@@ -206,10 +302,13 @@
                 offlineAt: 0,
                 version: identity.version,
                 ...(identity.nameChanged ? { name: identity.name } : {}),
+                ...(nextServerId ? { serverId: nextServerId } : {}),
+                ...(nextIp ? { ip: nextIp } : {}),
             });
+            session(host.id).wasCandidate = false;
             clearConnectTimer(host.id);
             touch(host.id);
-            if (identity.nameChanged || identity.versionChanged) {
+            if (identity.nameChanged || identity.versionChanged || nextServerId || nextIp) {
                 HD.store.saveHosts(HD.state.get().hosts).catch(() => {});
             }
             if (HD.ui && HD.ui.hosts) {
@@ -262,6 +361,7 @@
         if (type === 'SERVER_CLOSING') {
             // 电脑端托盘退出了：标离线，提示用户，等他手动再连。
             session(host.id).recoverOnFail = false;
+            session(host.id).serverClosing = true;
             HD.state.patchHost(host.id, {
                 online: false,
                 connectionState: 'disconnected',
@@ -282,6 +382,69 @@
         }
 
         HD.protocol.dispatch(host.id, frame);
+    }
+
+    // 换 IP 后找回同一台电脑：单次扫描、按稳定标识认人、验签通过才改地址。
+    // 冷却 + single-flight，绝不变成定时轮询（见文件头注释）。
+    const REDISCOVER_COOLDOWN_MS = 30_000;
+    const rediscoverAt = new Map(); // hostId -> 上次尝试时刻
+    let scanPromise = null;
+
+    function nativeCore() {
+        const core = global.__TAURI__ && global.__TAURI__.core;
+        return core && typeof core.invoke === 'function' ? core : null;
+    }
+
+    /** 多台电脑同时掉线只扫一次：扫一圈要好几秒，重复扫纯属浪费。 */
+    function scanLanOnce() {
+        if (scanPromise) return scanPromise;
+        const core = nativeCore();
+        if (!core) return Promise.resolve([]);
+        try {
+            scanPromise = core
+                .invoke('scan_mdns')
+                .catch(() => [])
+                .then((found) => {
+                    scanPromise = null;
+                    return Array.isArray(found) ? found : [];
+                });
+        } catch (err) {
+            console.warn('[pool] 局域网扫描不可用', err);
+            scanPromise = null;
+            return Promise.resolve([]);
+        }
+        return scanPromise;
+    }
+
+    /**
+     * 同一台电脑可能同时挂着新旧两条 mDNS 广告（旧记录没收到 byebye），
+     * 所以筛选条件里直接排掉旧地址，而不是取到第一条就放弃。
+     */
+    function rebindAddress(hostId, found) {
+        const host = HD.state.getHost(hostId);
+        if (!host || !host.serverId || host.online || host.needsRepair) return;
+        const match = found.find((item) => {
+            if (!item || !item.ip || String(item.id || '') !== host.serverId) return false;
+            const port = Number(item.port) || 0;
+            return port > 0 && `${item.ip}:${port}` !== host.ip;
+        });
+        if (!match) return;
+        const address = `${match.ip}:${Number(match.port)}`;
+        trace('WS_REBIND_FOUND', { host: host.name, from: host.ip, to: address });
+        connect(host, { address, force: true }).catch(() => {});
+    }
+
+    function rediscover(hostId) {
+        const host = HD.state.getHost(hostId);
+        if (!host || !host.serverId || host.online || host.needsRepair) return;
+        // 浏览器预览没有扫描桥，别白白占掉冷却位。
+        if (!nativeCore()) return;
+        const last = rediscoverAt.get(hostId) || 0;
+        if (Date.now() - last < REDISCOVER_COOLDOWN_MS) return;
+        rediscoverAt.set(hostId, Date.now());
+        scanLanOnce()
+            .then((found) => rebindAddress(hostId, found))
+            .catch(() => {});
     }
 
     function startHeartbeat(hostId) {
@@ -352,7 +515,9 @@
         if (ws && current !== ws) return;
         const state = session(host.id);
         const shouldRecover = state.recoverOnFail;
+        const wasCandidate = state.wasCandidate;
         state.recoverOnFail = false;
+        state.wasCandidate = false;
         clearConnectTimer(host.id);
         stopHeartbeat(host.id);
         sockets.delete(host.id);
@@ -405,12 +570,18 @@
                 connect(latest);
             }
         }
+        // 旧地址失效（典型：笔记本换了 IP）：扫一次局域网，按 serverId 认回同一台。
+        // 三种情况不扫：候选地址刚试过（避免原地打转）、服务端自己下线、已经需要重配。
+        // 回到前台那条补连已经发起时也不扫——它还在打旧地址，这时候扫出来的新地址
+        // 会被 CONNECTING 状态挡回去，白烧一次冷却。
+        if (!state.serverClosing && !wasCandidate && !shouldRecover) rediscover(host.id);
     }
 
     function disconnect(hostId) {
         const state = session(hostId);
         state.manualAttempt = false;
         state.recoverOnFail = false;
+        state.wasCandidate = false;
         clearConnectTimer(hostId);
         stopHeartbeat(hostId);
         const ws = getSocket(hostId);
@@ -433,6 +604,8 @@
         state.missCount = 0;
         state.manualAttempt = true;
         state.recoverOnFail = false;
+        // 用户显式重试：清掉冷却，否则他刚点完就被 30 秒门槛挡在外面。
+        rediscoverAt.delete(hostId);
         connect(host, { force: true });
     }
 

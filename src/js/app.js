@@ -239,6 +239,20 @@
         }
 
         async function persistHost(host) {
+            // 同一台电脑换 IP 后重新配对会拿到新的手机 device_id：
+            // 旧胶囊和旧密钥一起清掉，否则顶栏会留一条永远连不上的同名设备。
+            if (host.serverId) {
+                const stale = HD.state
+                    .get()
+                    .hosts.filter((h) => h.id !== host.id && h.serverId === host.serverId);
+                for (const old of stale) {
+                    HD.pool.disconnect(old.id);
+                    // 先摘状态再等落盘：删除密钥是异步的，期间在途的扫描不该还能把它重新连起来。
+                    HD.state.removeHost(old.id);
+                    HD.state.forgetOrderList(old.id);
+                    await HD.store.deleteSessionKey(old.id);
+                }
+            }
             host.online = false;
             host.needsRepair = false;
             host.state = host.state || {};
@@ -649,6 +663,7 @@
         for (const host of hosts) {
             host.online = false;
             host.needsRepair = false;
+            host.serverId = host.serverId || null;
             host.version = host.version || null;
             host.state = host.state || {};
             host.useCount = Number(host.useCount) || 0;
