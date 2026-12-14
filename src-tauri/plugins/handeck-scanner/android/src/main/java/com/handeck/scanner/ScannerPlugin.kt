@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
+import android.util.Log
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
@@ -21,6 +22,10 @@ import app.tauri.plugin.Plugin
  * 没有 MulticastLock，多数 Android 机型的 Wi-Fi 芯片会把它直接丢掉，
  * 表现就是「扫描局域网」永远是空列表。
  *
+ * 锁跟着「前台」走：`PluginHandle.loaded` 一旦置位就不会再调 `load()`，
+ * 所以 Activity 重建后必须靠 `onResume` 重新拿锁；切后台就放掉，别让组播包
+ * 把待机的手机唤醒。
+ *
  * 返回三态：
  *  - `{ "text": "..." }` 扫到了
  *  - `{ "error": "<错误码>" }` 权限/相机出问题
@@ -37,23 +42,47 @@ class ScannerPlugin(private val activity: Activity) : Plugin(activity) {
         }.getOrNull()
     }
 
-    /** WebView 建好就能开始收组播了：锁跟着 App 进程活，扫描随时可用。 */
-    override fun load(webView: WebView) {
+    private fun acquireMulticast() {
         runCatching {
             multicastLock?.let { if (!it.isHeld) it.acquire() }
+        }.onFailure {
+            Log.w(TAG, "MulticastLock 获取失败，mDNS 可能收不到组播", it)
         }
     }
 
-    override fun onDestroy(activity: AppCompatActivity) {
+    private fun releaseMulticast() {
+        if (multicastLock == null) return
         runCatching {
             multicastLock?.let { if (it.isHeld) it.release() }
+        }.onFailure {
+            Log.w(TAG, "MulticastLock 释放失败", it)
         }
+    }
+
+    override fun load(webView: WebView) {
+        acquireMulticast()
+    }
+
+    override fun onResume(activity: AppCompatActivity) {
+        acquireMulticast()
+    }
+
+    override fun onStop(activity: AppCompatActivity) {
+        releaseMulticast()
+    }
+
+    override fun onDestroy(activity: AppCompatActivity) {
+        releaseMulticast()
     }
 
     @Command
     fun scanQr(invoke: Invoke) {
         val intent = Intent(activity, ScannerActivity::class.java)
         startActivityForResult(invoke, intent, "onScanResult")
+    }
+
+    private companion object {
+        const val TAG = "HandeckScanner"
     }
 
     @ActivityCallback

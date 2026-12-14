@@ -449,15 +449,17 @@
     const PROBE_TIMEOUT_MS = 600;
     const PROBE_CONCURRENCY = 32;
 
-    /** 从 "192.168.0.7:5202" 拆出网段前缀与端口。 */
+    /** 从 "192.168.0.7:5202" 拆出网段前缀与端口；不是 IPv4 就返回 null。 */
     function splitAddress(address) {
         const text = String(address || '');
         const idx = text.lastIndexOf(':');
         const ip = idx > 0 ? text.slice(0, idx) : text;
         const port = Number(idx > 0 ? text.slice(idx + 1) : 0) || 5202;
-        const dot = ip.lastIndexOf('.');
-        if (dot <= 0) return null;
-        return { prefix: ip.slice(0, dot + 1), port };
+        const parts = ip.split('.');
+        if (parts.length !== 4) return null;
+        const valid = parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+        if (!valid) return null;
+        return { prefix: `${parts[0]}.${parts[1]}.${parts[2]}.`, port };
     }
 
     /** 只读到 AUTH_CHALLENGE 就断开：这里只需要 server_id，不握完整的手。 */
@@ -465,9 +467,11 @@
         return new Promise((resolve) => {
             let settled = false;
             let socket = null;
+            let timer = null;
             const finish = (value) => {
                 if (settled) return;
                 settled = true;
+                if (timer) clearTimeout(timer);
                 try {
                     if (socket) socket.close();
                 } catch (err) {
@@ -475,11 +479,10 @@
                 }
                 resolve(value);
             };
-            const timer = setTimeout(() => finish(null), PROBE_TIMEOUT_MS);
+            timer = setTimeout(() => finish(null), PROBE_TIMEOUT_MS);
             try {
                 socket = new WebSocket(`ws://${ip}:${port}/ws`);
             } catch (err) {
-                clearTimeout(timer);
                 finish(null);
                 return;
             }
@@ -492,42 +495,46 @@
                 }
                 if (frame.event !== 'AUTH_CHALLENGE') return;
                 const serverId = String((frame.payload || {}).server_id || '');
-                clearTimeout(timer);
                 finish(serverId && serverId === expectedId ? { ip, port } : null);
             });
-            socket.addEventListener('error', () => {
-                clearTimeout(timer);
-                finish(null);
-            });
-            socket.addEventListener('close', () => {
-                clearTimeout(timer);
-                finish(null);
-            });
+            socket.addEventListener('error', () => finish(null));
+            socket.addEventListener('close', () => finish(null));
         });
     }
 
-    /** 扫同网段 1~254，返回报出同一个 serverId 的那个地址。 */
-    async function probeSubnet(host) {
-        const parts = splitAddress(host && host.ip);
-        if (!parts || !host.serverId) return null;
+    /**
+     * 扫同网段 1~254，返回报出同一个 serverId 的那个地址。
+     * 命中后置 found 让其余 worker 立即收手——通常头几个地址就能找到，
+     * 没必要把剩下两百多个空地址各等满超时。
+     */
+    async function probeSubnet(hostId) {
+        const host = HD.state.getHost(hostId);
+        if (!host || !host.serverId || host.online || host.needsRepair) return null;
+        const parts = splitAddress(host.ip);
+        if (!parts) return null;
+        const expectedId = host.serverId;
+        let found = null;
         let next = 1;
         const workers = [];
         for (let i = 0; i < PROBE_CONCURRENCY; i += 1) {
             workers.push(
                 (async () => {
-                    while (next <= 254) {
+                    while (!found && next <= 254) {
                         const ip = `${parts.prefix}${next}`;
                         next += 1;
                         if (`${ip}:${parts.port}` === host.ip) continue;
-                        const hit = await probeHost(ip, parts.port, host.serverId);
-                        if (hit) return hit;
+                        const hit = await probeHost(ip, parts.port, expectedId);
+                        if (hit && !found) found = hit;
                     }
-                    return null;
                 })()
             );
         }
-        const results = await Promise.all(workers);
-        return results.find(Boolean) || null;
+        await Promise.all(workers);
+        if (!found) return null;
+        // 扫的这几秒里状态可能变了：连上了、被撤销、或者记录被删掉。
+        const latest = HD.state.getHost(hostId);
+        if (!latest || latest.online || latest.needsRepair) return null;
+        return found;
     }
 
     function rediscover(hostId) {
@@ -542,7 +549,7 @@
         scanLanOnce()
             .then((found) => {
                 if (rebindAddress(hostId, found)) return null;
-                return probeSubnet(HD.state.getHost(hostId) || {});
+                return probeSubnet(hostId);
             })
             .then((hit) => {
                 if (hit) rebindTo(hostId, hit.ip, hit.port);
