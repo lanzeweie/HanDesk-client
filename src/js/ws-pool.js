@@ -422,16 +422,112 @@
      */
     function rebindAddress(hostId, found) {
         const host = HD.state.getHost(hostId);
-        if (!host || !host.serverId || host.online || host.needsRepair) return;
+        if (!host || !host.serverId || host.online || host.needsRepair) return false;
         const match = found.find((item) => {
             if (!item || !item.ip || String(item.id || '') !== host.serverId) return false;
             const port = Number(item.port) || 0;
             return port > 0 && `${item.ip}:${port}` !== host.ip;
         });
-        if (!match) return;
-        const address = `${match.ip}:${Number(match.port)}`;
+        if (!match) return false;
+        rebindTo(hostId, match.ip, Number(match.port));
+        return true;
+    }
+
+    function rebindTo(hostId, ip, port) {
+        const host = HD.state.getHost(hostId);
+        if (!host || host.online || host.needsRepair) return;
+        const address = `${ip}:${port}`;
+        if (address === host.ip) return;
         trace('WS_REBIND_FOUND', { host: host.name, from: host.ip, to: address });
         connect(host, { address, force: true }).catch(() => {});
+    }
+
+    // ---- 网段兜底 ----
+    // Windows 换 IP 后 zeroconf 重建的实例收不到组播查询（实测：重建前能扫到，
+    // 重建后立刻扫不到），所以这台电脑的新地址不能只靠 mDNS 找。
+    // 退而求其次：挨个握一遍同网段，谁报出同一个 server_id 就是它。
+    const PROBE_TIMEOUT_MS = 600;
+    const PROBE_CONCURRENCY = 32;
+
+    /** 从 "192.168.0.7:5202" 拆出网段前缀与端口。 */
+    function splitAddress(address) {
+        const text = String(address || '');
+        const idx = text.lastIndexOf(':');
+        const ip = idx > 0 ? text.slice(0, idx) : text;
+        const port = Number(idx > 0 ? text.slice(idx + 1) : 0) || 5202;
+        const dot = ip.lastIndexOf('.');
+        if (dot <= 0) return null;
+        return { prefix: ip.slice(0, dot + 1), port };
+    }
+
+    /** 只读到 AUTH_CHALLENGE 就断开：这里只需要 server_id，不握完整的手。 */
+    function probeHost(ip, port, expectedId) {
+        return new Promise((resolve) => {
+            let settled = false;
+            let socket = null;
+            const finish = (value) => {
+                if (settled) return;
+                settled = true;
+                try {
+                    if (socket) socket.close();
+                } catch (err) {
+                    /* 忽略 */
+                }
+                resolve(value);
+            };
+            const timer = setTimeout(() => finish(null), PROBE_TIMEOUT_MS);
+            try {
+                socket = new WebSocket(`ws://${ip}:${port}/ws`);
+            } catch (err) {
+                clearTimeout(timer);
+                finish(null);
+                return;
+            }
+            socket.addEventListener('message', (event) => {
+                let frame;
+                try {
+                    frame = JSON.parse(event.data);
+                } catch (err) {
+                    return;
+                }
+                if (frame.event !== 'AUTH_CHALLENGE') return;
+                const serverId = String((frame.payload || {}).server_id || '');
+                clearTimeout(timer);
+                finish(serverId && serverId === expectedId ? { ip, port } : null);
+            });
+            socket.addEventListener('error', () => {
+                clearTimeout(timer);
+                finish(null);
+            });
+            socket.addEventListener('close', () => {
+                clearTimeout(timer);
+                finish(null);
+            });
+        });
+    }
+
+    /** 扫同网段 1~254，返回报出同一个 serverId 的那个地址。 */
+    async function probeSubnet(host) {
+        const parts = splitAddress(host && host.ip);
+        if (!parts || !host.serverId) return null;
+        let next = 1;
+        const workers = [];
+        for (let i = 0; i < PROBE_CONCURRENCY; i += 1) {
+            workers.push(
+                (async () => {
+                    while (next <= 254) {
+                        const ip = `${parts.prefix}${next}`;
+                        next += 1;
+                        if (`${ip}:${parts.port}` === host.ip) continue;
+                        const hit = await probeHost(ip, parts.port, host.serverId);
+                        if (hit) return hit;
+                    }
+                    return null;
+                })()
+            );
+        }
+        const results = await Promise.all(workers);
+        return results.find(Boolean) || null;
     }
 
     function rediscover(hostId) {
@@ -442,8 +538,15 @@
         const last = rediscoverAt.get(hostId) || 0;
         if (Date.now() - last < REDISCOVER_COOLDOWN_MS) return;
         rediscoverAt.set(hostId, Date.now());
+        // 先问 mDNS（几秒），问不到再挨个握手（同网段，最多再几秒）。
         scanLanOnce()
-            .then((found) => rebindAddress(hostId, found))
+            .then((found) => {
+                if (rebindAddress(hostId, found)) return null;
+                return probeSubnet(HD.state.getHost(hostId) || {});
+            })
+            .then((hit) => {
+                if (hit) rebindTo(hostId, hit.ip, hit.port);
+            })
             .catch(() => {});
     }
 
