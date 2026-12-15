@@ -52,6 +52,10 @@
     let scrollSentAt = 0;
 
     function send(type, payload, silent) {
+        // 触控板是 24ms 一帧的高频路径：连接没就绪就当场收手，
+        // 别让每帧都走一趟「抛出 → catch 吞掉」。
+        const host = HD.state.getActiveHost();
+        if (!host || !HD.pool.isReady(host.id)) return;
         HD.protocol
             .sendActive(type, payload, { silent: !!silent })
             .catch(() => {});
@@ -176,6 +180,9 @@
 
     function pressLeft(source) {
         if (lockSource) return;
+        // 没连上就别进「拖拽中」：按住的其实是空气，松手还会补发一个孤立的左键松开。
+        const host = HD.state.getActiveHost();
+        if (!host || !HD.pool.isReady(host.id)) return;
         lockSource = source;
         setHint(t(source === 'double' ? LOCK_HINT : PRESS_HINT));
         setBadge(t('拖拽中'));

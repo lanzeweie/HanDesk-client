@@ -51,6 +51,15 @@
         return Date.now() < guardUntil[type];
     }
 
+    /** 拖动开始前的真实值：未就绪松手时用它把卡片弹回去（preview 会就地改写 host.state）。 */
+    function snapshotState(host, type) {
+        const state = (host && host.state) || {};
+        if (type === 'volume') {
+            return { volume: typeof state.volume === 'number' ? state.volume : 0, muted: !!state.muted };
+        }
+        return typeof state.brightness === 'number' ? { brightness: state.brightness } : null;
+    }
+
     function renderVolume(state) {
         const volumeValue = part('volume', '.js-val');
         const volumeFill = part('volume', '.js-fill');
@@ -116,7 +125,9 @@
 
     function sendHardwareSet(patch, silent) {
         const host = activeHost();
-        if (!host || !host.online) return;
+        // 判「连接真的可用」而不是 online：后台/恢复期 online 还保持着 true，
+        // 那会儿发出去的帧只会掉进一条已经不通的连接里。
+        if (!host || !HD.pool.isReady(host.id)) return;
         HD.protocol
             .sendTo(host, 'HW_SET', patch, { silent, timeout: 4000 })
             .catch(() => {});
@@ -127,6 +138,7 @@
             const type = track.dataset.slider;
             let isDragging = false;
             let lastX = null;
+            let dragOrigin = null;
 
             // 拖动过程只改手机上的显示，一个帧都不发；松手才把最终值发出去。
             // 亮度走 DDC/CI 一次约 130ms，逐帧发只会让系统追着几秒前的中间值跑。
@@ -154,6 +166,7 @@
             track.addEventListener('pointerdown', (event) => {
                 // 卡内的静音按钮自己处理点击，别顺手把音量跳到按钮所在的位置。
                 if (event.target.closest('[data-action="mute"]')) return;
+                dragOrigin = snapshotState(activeHost(), type);
                 isDragging = true;
                 draggingType = type;
                 track.classList.add('dragging');
@@ -177,12 +190,31 @@
                 draggingType = null;
                 track.classList.remove('dragging');
 
+                const host = activeHost();
+                if (!host) return;
+
+                // 松手时这条连接还没就绪：这次拖动不生效，把卡片弹回真实值。
+                // 千万不能设 guardUntil —— 没发帧就没有在途回执，设了守卫会把随后
+                // 到达的真实值一起吞掉（服务端只在值变化时才推），滑块会永久停在旧位置。
+                if (!HD.pool.isReady(host.id)) {
+                    const origin = dragOrigin;
+                    dragOrigin = null;
+                    if (origin) {
+                        HD.state.patchHostState(host.id, origin);
+                        const latest = HD.state.getHost(host.id);
+                        if (latest) {
+                            if (type === 'volume') renderVolume(latest.state);
+                            else renderBrightness(latest.state);
+                        }
+                    }
+                    return;
+                }
+
                 // pointercancel 可能把坐标清零，退回最后一次有效位置。
                 const x = event && event.clientX ? event.clientX : lastX;
                 if (x !== null) preview(x);
+                dragOrigin = null;
 
-                const host = activeHost();
-                if (!host) return;
                 const value = type === 'volume' ? host.state.volume : host.state.brightness;
                 if (typeof value !== 'number') return;
 
@@ -204,6 +236,8 @@
     function toggleMute() {
         const host = activeHost();
         if (!host) return;
+        // 没连上就什么都别改：卡片先切成「已静音」再弹成功提示，纯属骗人。
+        if (!HD.pool.isReady(host.id)) return;
         if (HD.haptic) HD.haptic(12);
         const nextMuted = !host.state.muted;
         const patched = HD.state.patchHostState(host.id, { muted: nextMuted });

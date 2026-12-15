@@ -13,69 +13,139 @@
     // 长按多久算「要管理这台设备」而不是「切过去」。
     const LONG_PRESS_MS = 550;
     const MOVE_TOLERANCE_PX = 10;
-    // 掉线满 5 秒才弹卡片：Wi-Fi 抖一下不该闪一张「当前设备未连接」出来。
-    // 卡片出来后一直留着，连不连由用户点「立即连接」，客户端不做定时重试。
-    const OFFLINE_PROMPT_MS = 5000;
 
-    let offlinePromptTimer = null;
+    // 胶囊只有四种长相：在线 / 连接中 / 离线 / 待重配。
+    // 圆点和状态词就是全部表达，不另立一套样式。
+    const DOT_CLASS = {
+        online: 'w-2 h-2 rounded-full bg-miGreen mi-dot-pulse shrink-0',
+        connecting: 'w-2 h-2 rounded-full bg-miBlue mi-dot-pulse shrink-0',
+        offline: 'w-2 h-2 rounded-full bg-miMute shrink-0',
+        repair: 'w-2 h-2 rounded-full bg-miMute shrink-0',
+    };
+    const STATUS_TEXT = { online: '', connecting: '连接中', offline: '离线', repair: '待重配' };
+    const HOST_BUTTON_BASE_CLASS =
+        'px-3.5 py-1.5 rounded-full text-xs flex items-center gap-2 shrink-0 select-none transition active:scale-95';
+    const HOST_BUTTON_ACTIVE_CLASS = 'bg-miSolid text-miSolidText shadow-sm font-semibold';
+    const HOST_BUTTON_INACTIVE_CLASS =
+        'bg-miCard text-miTextMain border border-miBorder hover:bg-miHover font-medium';
 
-    function render() {
+    /** 一台电脑在胶囊上该长什么样。握手中间态也算「连接中」，不许闪成离线。 */
+    function visualOf(host) {
+        if (!host) return 'offline';
+        if (host.needsRepair) return 'repair';
+        const state = host.connectionState;
+        if (state === 'ready' || state === 'background') return 'online';
+        if (state === 'recovering') return host.online ? 'online' : 'connecting';
+        if (state === 'connecting' || state === 'challenge_wait' || state === 'auth_verifying') {
+            return 'connecting';
+        }
+        return 'offline';
+    }
+
+    function createHostButton(hostId) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.hostId = hostId;
+        // 圆点和状态词常驻：换状态时只改 class 和文本，不重建节点、不重跑图标扫描。
+        button.innerHTML = `
+            <span class="js-host-dot"></span>
+            <span class="truncate max-w-[120px]"></span>
+            <span class="js-host-status text-[11px] text-miTextSub"></span>
+        `;
+        bindHostButton(button, hostId);
+        return button;
+    }
+
+    function applyHostVisual(button, visual) {
+        if (button.dataset.visual !== visual) {
+            button.dataset.visual = visual;
+            const dot = button.querySelector('.js-host-dot');
+            if (dot) dot.className = `js-host-dot ${DOT_CLASS[visual]}`;
+        }
+        const status = button.querySelector('.js-host-status');
+        if (!status) return;
+        const label = STATUS_TEXT[visual] ? t(STATUS_TEXT[visual]) : '';
+        if (status.textContent !== label) status.textContent = label;
+        status.classList.toggle('hidden', !label);
+    }
+
+    function render(options) {
+        const revealActive = !!(options && options.revealActive);
         const container = document.getElementById('host-switcher-bar');
         if (!container) return;
-        container.innerHTML = '';
+        const previousScrollLeft = container.scrollLeft;
 
         const state = HD.state.get();
-        let activeButton = null;
-        for (const host of HD.state.orderedHosts()) {
-            const isActive = host.id === state.activeHostId;
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = `px-3.5 py-1.5 rounded-full text-xs flex items-center gap-2 shrink-0 select-none transition active:scale-95 ${
-                isActive
-                    ? 'bg-miSolid text-miSolidText shadow-sm font-semibold'
-                    : 'bg-miCard text-miTextMain border border-miBorder hover:bg-miHover font-medium'
-            }`;
-
-            const dot = host.online
-                ? '<span class="w-2 h-2 rounded-full bg-miGreen mi-dot-pulse shrink-0"></span>'
-                : '<span class="w-2 h-2 rounded-full bg-miMute shrink-0"></span>';
-
-            // 延迟数字对操作没有任何指导意义（局域网里都是个位数毫秒），在线就不显示多余信息。
-            // 只有掉线时才需要一个词，说明这台为什么点不动。
-            const status = host.online
-                ? ''
-                : `<span class="text-[11px] text-miTextSub">${
-                      host.needsRepair ? t('待重配') : t('离线')
-                  }</span>`;
-
-            button.innerHTML = `
-                ${dot}
-                <span class="truncate max-w-[120px]"></span>
-                ${status}
-            `;
-            button.querySelector('span.truncate').textContent = host.name;
-            bindHostButton(button, host);
-            if (isActive) activeButton = button;
-            container.appendChild(button);
+        const hosts = HD.state.orderedHosts();
+        const desiredIds = new Set(hosts.map((host) => host.id));
+        const existingButtons = new Map();
+        for (const child of Array.from(container.children)) {
+            const hostId = child.dataset && child.dataset.hostId;
+            if (!hostId) continue;
+            if (existingButtons.has(hostId) || !desiredIds.has(hostId)) {
+                child.remove();
+                continue;
+            }
+            existingButtons.set(hostId, child);
         }
 
-        const addButton = document.createElement('button');
-        addButton.type = 'button';
-        // 首次启动教程要拿它当锚点：重绘时节点会换，id 得跟着重建。
-        addButton.id = 'btn-add-host';
-        addButton.className =
-            'px-3.5 py-1.5 rounded-full bg-miCard hover:bg-miBlueSoft border border-dashed border-miBorder text-xs font-medium text-miBlue flex items-center gap-1 shrink-0 active:scale-95 transition';
-        addButton.innerHTML = `<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${t('添加设备')}</span>`;
-        addButton.addEventListener('click', () => {
-            if (HD.haptic) HD.haptic(10);
-            HD.ui.pairing.open();
-        });
-        container.appendChild(addButton);
+        let addButton = container.querySelector('#btn-add-host');
+        if (!addButton) {
+            addButton = document.createElement('button');
+            addButton.type = 'button';
+            // 首次启动教程要拿它当锚点：节点只建一次，后续重排不再换掉锚点。
+            addButton.id = 'btn-add-host';
+            addButton.className =
+                'px-3.5 py-1.5 rounded-full bg-miCard hover:bg-miBlueSoft border border-dashed border-miBorder text-xs font-medium text-miBlue flex items-center gap-1 shrink-0 active:scale-95 transition';
+            addButton.innerHTML = `<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>${t('添加设备')}</span>`;
+            addButton.addEventListener('click', () => {
+                if (HD.haptic) HD.haptic(10);
+                HD.ui.pairing.open();
+            });
+            container.appendChild(addButton);
+        } else {
+            const label = addButton.querySelector('span');
+            const nextLabel = t('添加设备');
+            if (label && label.textContent !== nextLabel) label.textContent = nextLabel;
+            if (addButton.parentNode !== container || container.lastElementChild !== addButton) {
+                container.appendChild(addButton);
+            }
+        }
 
-        if (global.lucide) global.lucide.createIcons();
-        // 排序变化后当前设备的胶囊可能被挤出横向视口，无动画带回可见区。
-        if (activeButton && activeButton.scrollIntoView) {
+        let activeButton = null;
+        const orderedButtons = [];
+        for (const host of hosts) {
+            const isActive = host.id === state.activeHostId;
+            const button = existingButtons.get(host.id) || createHostButton(host.id);
+            const nextClass = `${HOST_BUTTON_BASE_CLASS} ${
+                isActive ? HOST_BUTTON_ACTIVE_CLASS : HOST_BUTTON_INACTIVE_CLASS
+            }`;
+            if (button.className !== nextClass) button.className = nextClass;
+            const name = button.querySelector('span.truncate');
+            const nextName = host.name == null ? '' : String(host.name);
+            if (name && name.textContent !== nextName) name.textContent = nextName;
+            applyHostVisual(button, visualOf(host));
+            if (isActive) activeButton = button;
+            orderedButtons.push(button);
+        }
+
+        // 从后往前对齐目标顺序；顺序没变时零 DOM 移动。
+        let nextSibling = addButton;
+        for (let i = orderedButtons.length - 1; i >= 0; i--) {
+            const button = orderedButtons[i];
+            if (button.nextElementSibling !== nextSibling) {
+                container.insertBefore(button, nextSibling);
+            }
+            nextSibling = button;
+        }
+
+        // 仅在「添加设备」按钮刚出现时补一次图标扫描；稳态重绘不再全页扫描。
+        if (global.lucide && addButton.querySelector('[data-lucide]')) global.lucide.createIcons();
+        // 状态变化只刷新内容并保留用户滑到的位置；仅启动定位和新增设备显式收回当前设备。
+        if (revealActive && activeButton && activeButton.scrollIntoView) {
             activeButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        } else {
+            container.scrollLeft = previousScrollLeft;
         }
     }
 
@@ -95,6 +165,7 @@
         // 只在切换时发，不放进渲染路径，免得每帧一条 GET_ORDERLIST。
         if (HD.ui.bento) HD.ui.bento.syncOrderList();
         const host = HD.state.getActiveHost();
+        // 离线设备只切换为当前设备，不自动重连；连接只由「立即连接」显式触发。
         HD.ui.toast.show(
             t('已切换至「{name}」', { name: host.name }),
             host.online ? 'success' : 'warn'
@@ -102,7 +173,7 @@
     }
 
     /** 点一下切过去，按住不放弹「移除这台电脑」。 */
-    function bindHostButton(button, host) {
+    function bindHostButton(button, hostId) {
         let timer = null;
         let longPressed = false;
         let startX = 0;
@@ -123,6 +194,8 @@
             stopTimer();
             timer = setTimeout(() => {
                 timer = null;
+                const host = HD.state.getHost(hostId);
+                if (!host) return;
                 longPressed = true;
                 if (HD.haptic) HD.haptic(18);
                 askRemove(host);
@@ -150,7 +223,7 @@
                 event.preventDefault();
                 return;
             }
-            selectHost(host.id);
+            selectHost(hostId);
         });
 
         // 手机上长按按钮会弹系统的复制菜单，挡住它。
@@ -216,21 +289,19 @@
         }
     }
 
-    /** 掉线满 5 秒才弹；没满就排一次到点重画，不靠心跳/定时轮询。 */
-    function scheduleOfflinePrompt(host) {
-        if (offlinePromptTimer) {
-            clearTimeout(offlinePromptTimer);
-            offlinePromptTimer = null;
-        }
-        if (!host || host.online || host.needsRepair) return;
-        const since = Number(host.offlineAt) || 0;
-        if (!since) return;
-        const left = OFFLINE_PROMPT_MS - (Date.now() - since);
-        if (left <= 0) return;
-        offlinePromptTimer = setTimeout(() => {
-            offlinePromptTimer = null;
-            syncHeader();
-        }, left);
+    /**
+     * 只重画这一台的状态点和状态词。
+     * 一条连接的状态每秒可能变好几次，整条胶囊栏重建一次要重跑全页图标扫描，
+     * 那条路只留给「增删设备 / 切设备 / 改名 / 换语言 / 排序真的变了」。
+     */
+    function syncHostStatus(hostId) {
+        const host = HD.state.getHost(hostId);
+        if (!host) return;
+        const button = document.querySelector(`#host-switcher-bar [data-host-id="${hostId}"]`);
+        if (!button) return;
+        const next = visualOf(host);
+        if (button.dataset.visual === next) return;
+        applyHostVisual(button, next);
     }
 
     function syncHeader() {
@@ -239,28 +310,22 @@
         const offlineBanner = document.getElementById('offline-banner');
         if (title) title.textContent = host ? `HanDeck · ${host.name}` : 'HanDeck';
         syncVersions(host);
-        if (!host) {
-            scheduleOfflinePrompt(null);
+        if (!host || !offlineBanner) {
             if (offlineBanner) offlineBanner.classList.add('hidden');
             return;
         }
-        if (!offlineBanner) return;
 
-        // 待重配不是「掉线」：它要用户去电脑上重新配对，不该等 5 秒才提示。
-        const needsRepair = !host.online && !!host.needsRepair;
-        const since = Number(host.offlineAt) || 0;
-        const stale =
-            !host.online && !needsRepair && since > 0 && Date.now() - since >= OFFLINE_PROMPT_MS;
-
-        if (host.online || (!needsRepair && !stale)) {
+        // 只有真的落定离线（或需要重配）才出卡片。恢复中、连接中都不打扰：
+        // 那两段胶囊上已经写着「连接中」，再弹一张卡只会让人以为又断了一次。
+        const show = host.needsRepair || host.connectionState === 'disconnected';
+        if (!show) {
             offlineBanner.classList.add('hidden');
-        } else {
-            offlineBanner.classList.remove('hidden');
-            const label = document.getElementById('offline-host-ip');
-            if (label) label.textContent = t('点右侧重新连接');
+            return;
         }
-        scheduleOfflinePrompt(host);
+        offlineBanner.classList.remove('hidden');
+        const label = document.getElementById('offline-host-ip');
+        if (label) label.textContent = t(host.needsRepair ? '需要重新配对' : '点右侧重新连接');
     }
 
-    HD.ui.hosts = { render, selectHost, syncAll, syncHeader };
+    HD.ui.hosts = { render, selectHost, syncAll, syncHeader, syncHostStatus };
 })(window);

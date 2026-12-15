@@ -371,7 +371,7 @@
     /** 打开这一页就顺手对齐一次，不打扰用户；ORDERLIST_PUSH 回来会自动重渲染。 */
     function syncOrderList() {
         const host = HD.state.getActiveHost();
-        if (!host || !host.online) return;
+        if (!host || !HD.pool.isReady(host.id)) return;
         HD.protocol.sendTo(host, 'GET_ORDERLIST', {}, { silent: true }).catch(() => {});
     }
 

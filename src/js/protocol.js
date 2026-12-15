@@ -156,6 +156,11 @@
         if (!ws || ws.readyState !== WebSocket.OPEN) {
             throw new Error(t('设备未连接'));
         }
+        // 握手还没走完时 ws 已经是 OPEN 了，这会儿把业务帧递过去，服务端会按未鉴权处理。
+        // 探活那一枪（PING）是唯一允许在就绪之前发的帧，由 allowProbe 显式放行。
+        if (!opts.allowProbe && !HD.pool.isReady(host.id)) {
+            throw new Error(t('设备未连接'));
+        }
         const sessionKey = host.sessionKey;
         if (!sessionKey) {
             throw new Error(t('缺少会话密钥，请重新配对'));

@@ -264,7 +264,7 @@
 
             // 渲染失败绝不能阻断连接：先把 WebSocket 拉起来，UI 慢一点无所谓。
             try {
-                HD.ui.hosts.render();
+                HD.ui.hosts.render({ revealActive: true });
                 HD.ui.hosts.syncAll();
             } catch (err) {
                 console.error('[pairing] 渲染失败', err);
@@ -652,7 +652,6 @@
                     HD.ui.toast.show(t('这台电脑需要重新配对'), 'warn');
                     return;
                 }
-                HD.ui.toast.show(t('正在尝试重新连接…'), 'info');
                 HD.pool.reconnectNow(host.id);
             });
         }
@@ -660,6 +659,7 @@
 
     async function loadPersistedHosts() {
         const hosts = await HD.store.loadHosts();
+        const lastActiveId = await HD.store.loadActiveHostId();
         for (const host of hosts) {
             host.online = false;
             host.needsRepair = false;
@@ -671,6 +671,10 @@
             host.sessionKey = await HD.store.loadSessionKey(host.id);
         }
         HD.state.setHosts(hosts);
+        // 启动先认关闭前选中的那台；它要是已经从列表里消失，才按原有排序兜底。
+        if (lastActiveId && hosts.some((h) => h.id === lastActiveId)) {
+            HD.state.setActiveHost(lastActiveId);
+        }
         return hosts;
     }
 
@@ -722,7 +726,7 @@
         });
 
         await loadPersistedHosts();
-        HD.ui.hosts.render();
+        HD.ui.hosts.render({ revealActive: true });
         HD.ui.hosts.syncAll();
         HD.ui.bento.render();
 
@@ -751,6 +755,12 @@
         // 网络恢复也走同一入口：在线的验活，离线的顺手试连一次。
         window.addEventListener('pageshow', () => HD.pool.handleVisibility());
         window.addEventListener('online', () => HD.pool.handleVisibility());
+        // 兜底：有些 Android WebView 只派发 hidden、不派发 visible，页面会一直以为自己在后台。
+        // 焦点回来时只处理「自己以为在后台」的主机，已就绪的一概不打扰、也不多发 ping。
+        window.addEventListener('focus', () => {
+            keepAwake(true);
+            HD.pool.handleFocus();
+        });
         if (global.lucide) global.lucide.createIcons();
 
         // 主界面已经装配好，收掉开屏。

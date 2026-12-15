@@ -7,6 +7,7 @@
 
     const STORE_FILE = 'handeck.json';
     const HOSTS_KEY = 'hosts';
+    const ACTIVE_KEY = 'activeHostId';
     const SESSION_PREFIX = 'sessionKey:';
     const LS_KEY = 'handeck_state_v1';
 
@@ -146,9 +147,42 @@
         writeLocal(local);
     }
 
+    async function loadActiveHostId() {
+        const store = await getStore();
+        if (store) {
+            try {
+                const id = await store.get(ACTIVE_KEY);
+                if (id) return String(id);
+            } catch (err) {
+                console.warn('[store] 读取上次选中的设备失败', err);
+            }
+        }
+        const local = readLocal();
+        return typeof local.activeHostId === 'string' ? local.activeHostId : null;
+    }
+
+    async function saveActiveHostId(hostId) {
+        const id = hostId ? String(hostId) : '';
+        const store = await getStore();
+        if (store) {
+            try {
+                await store.set(ACTIVE_KEY, id);
+                await store.save();
+                return;
+            } catch (err) {
+                console.warn('[store] 写入上次选中的设备失败，落回 localStorage', err);
+            }
+        }
+        const local = readLocal();
+        local.activeHostId = id;
+        writeLocal(local);
+    }
+
     HD.store = {
         loadHosts,
         saveHosts,
+        loadActiveHostId,
+        saveActiveHostId,
         loadSessionKey,
         saveSessionKey,
         deleteSessionKey,
