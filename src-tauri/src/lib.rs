@@ -11,7 +11,6 @@ mod commands;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_haptics::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_handeck_scanner::init())
@@ -19,7 +18,9 @@ pub fn run() {
             commands::mdns::scan_mdns,
             commands::native::keep_awake,
             commands::native::device_name,
-            commands::native::set_window_title
+            commands::native::set_window_title,
+            commands::storage::storage_load,
+            commands::storage::storage_save
         ])
         .run(tauri::generate_context!())
         .expect("启动 HanDeck 客户端失败");

@@ -14,7 +14,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-store = "2"
 tauri-plugin-haptics = "2"
 tauri-plugin-opener = "2"
 # 自写插件：真机配对时调起后置摄像头扫二维码（Android 用 CameraX + ZXing）。
